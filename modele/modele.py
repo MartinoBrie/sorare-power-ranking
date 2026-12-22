@@ -79,7 +79,7 @@ NIV = {-2: 5, -1: 15, 0: 35, 1: 60, 2: 70, 3: 80, 4: 90, 5: 100}
 def esperance(lp, ln, aa, sd):
     """E[score] : niveau décisif (Poisson positifs - négatifs) + all-around, plafonné à 100."""
     lp, ln, aa = map(np.asarray, (lp, ln, aa)); out, haut, pdec = np.zeros(len(lp)), np.zeros(len(lp)), 1 - np.exp(-lp)
-    z = np.array([-1.5, -.7, 0, .7, 1.5]); pz = np.array([.13, .235, .27, .235, .13])
+    z = np.linspace(-2.6, 2.6, 27); pz = np.exp(-z ** 2 / 2); pz /= pz.sum()
     for a in range(6):
         for b in range(3):
             q = poisson.pmf(a, lp) * poisson.pmf(b, ln); L = NIV[int(np.clip(a - b, -2, 5))]

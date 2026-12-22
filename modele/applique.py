@@ -92,7 +92,8 @@ def main(chemin):
     print("  prévisions :", n, "| moyenne", e.mean().round(1), "| cotes", sum(s == "cotes" for _, s in ou), "forces", sum(s == "forces" for _, s in ou))
     P["nom"] = [z.nom for z in L]; P["src"] = [s for _, s in ou]
     print(P[P.src == "cotes"].sort_values("pred", ascending=False)[["nom", "eq", "pos", "lf", "la", "eaa", "pdec", "haut", "pred", "f_n"]].head(25).round(2).to_string())
-    pj = [(q["l5"], q.get("l5j"), B.f_l5.get(q["s"]), B.f_l5z.get(q["s"])) for q in J if q["s"] in B.index and q["l5"] is not None]; pj = pd.DataFrame(pj, columns=["L5 Sorare", "l5j", "joués", "avec absences"]).astype(float); print("  L5 Sorare comparé :", pj.corr().iloc[0].round(3).to_dict(), (pj.sub(pj["L5 Sorare"], axis=0)).abs().mean().round(2).to_dict())
+    pj = [(q["l5"], q.get("l5j"), B.f_l5.get(q["s"]), B.f_l5z.get(q["s"])) for q in J if q["s"] in B.index and q["l5"] is not None]; pj = pd.DataFrame(pj, columns=["L5 Sorare", "l5j", "joués", "avec absences"]).astype(float); print("  L5 Sorare comparé :", pj.corr().iloc[0].round(3).to_dict(), (pj.sub(pj["L5 Sorare"], axis=0)).abs().mean().round(2).to_dict(), "l5j/joués", round(pj["l5j"].corr(pj["joués"]), 3))
+    print(P[P.nom.isin(["Erling Haaland", "Alexander Isak", "Alisson Becker", "Jordan Pickford"])][["nom", "lf", "la", "eaa", "pdec", "haut", "pred", "f_n"]].round(2).to_string())
 
 
 if __name__ == "__main__":

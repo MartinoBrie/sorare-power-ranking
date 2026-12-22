@@ -88,6 +88,7 @@ query Titularisations($slugs: [String!]) {
       slug
       playerGameScores(last: 15) {
         ... on PlayerGameScore { score }
+        anyGame { date }
         anyPlayerGameStats { ... on PlayerGameStats { gameStarted minsPlayed } }
       }
     }
@@ -370,6 +371,7 @@ def main():
         print("Probabilités de titularisation absentes pour %d joueurs : je les estime sur leurs 10 derniers matchs." % len(sans))
         taux, joues = {}, {}
         for j in par_lots(api, TITUS, sans, 20 if cle else 2, "Titularisations"):
+            j["playerGameScores"] = sorted((s for s in j["playerGameScores"] if s), key=lambda s: (s.get("anyGame") or {}).get("date") or "", reverse=True)
             v = [(s or {}).get("anyPlayerGameStats") or {} for s in j["playerGameScores"]][:10]
             joues[j["slug"]] = [s["score"] for s in j["playerGameScores"] if s and s.get("score") is not None
                                 and ((s.get("anyPlayerGameStats") or {}).get("minsPlayed") or 0) > 0]
