@@ -37,9 +37,9 @@ def preparer(d, p, r):
     from scipy.optimize import nnls
     ca, cb = nnls(A(d[j]).astype(float), d.xg[j].values)[0], nnls(B(d[j]).astype(float), d.xa[j].values)[0]
     d["xgs"], d["xas"] = A(d) @ ca, B(d) @ cb
-    d["pos_dec"] = d.goals + d.goalAssist + d.penaltyWon + d.assistPenaltyWon + d.clearanceOffLine + d.lastManTackle
+    d["pos_dec"] = d.goals + d.goalAssist + d.assistPenaltyWon + d.clearanceOffLine + d.lastManTackle   # penalty provoqué : seulement s'il est marqué
     d["neg_dec"] = d.penaltyConceded + d.ownGoals + d.redCard + d.errorLeadToGoal
-    d["autre_pos"] = d.penaltyWon + d.assistPenaltyWon + d.clearanceOffLine + d.lastManTackle
+    d["autre_pos"] = d.assistPenaltyWon + d.clearanceOffLine + d.lastManTackle
     return d.sort_values("date").reset_index(drop=True), ca, cb
 
 BCTX = {"Goalkeeper": (2.4, 1.0), "Defender": (1.4, -7.7), "Midfielder": (3.6, -.8), "Forward": (2.5, .3)}
@@ -102,6 +102,19 @@ def forces(M, t0, hl, k, cible):
     z = minimize(f, np.zeros(2 + 2 * n), jac=True, method="L-BFGS-B").x
     return lambda H, A: (np.exp(z[0] + z[1] + z[2 + I[H]] - z[2 + n + I[A]]), np.exp(z[0] + z[2 + I[A]] - z[2 + n + I[H]]))
 
+def gardien(a, b, ba, bb, neg):
+    """Gardien : tout dépend du nombre de buts encaissés (clean sheet = niveau 60, chaque but coûte de l'all-around)."""
+    D = lambda t, k: np.column_stack([np.ones(len(t)), k == 1, k == 2, k == 3, k >= 4])
+    X = lambda t, k, z: np.column_stack([D(t, k), z - 7.5, t.la - MOY]); R = np.diag([1e-6, 1e-6, 1e-6, 1e-6, 1e-6, 20 * 60., 15.])
+    k = a.goalsConceded.clip(upper=4).values; A = X(a, k, ba.values).astype(float); c = np.linalg.solve(A.T @ A + R, A.T @ a.aa.values); sd = (a.aa - A @ c).std()
+    E, H, G = np.zeros(len(b)), np.zeros(len(b)), np.zeros(len(b)); z = np.linspace(-2.6, 2.6, 27); pz = np.exp(-z ** 2 / 2); pz /= pz.sum()
+    for n in range(5):
+        pn = poisson.pmf(n, b.la.values) if n < 4 else 1 - poisson.cdf(3, b.la.values); m = X(b, np.full(len(b), n), bb.values).astype(float) @ c; G += pn * m
+        for L, pl in ((60 if n == 0 else 35, 1 - neg), (35 if n == 0 else 15, neg)):
+            for zz, pp in zip(z, pz):
+                v = m + zz * sd; e = np.clip(L + (np.maximum(v, 0) if L >= 60 else v), 0, 100); E += pn * pl * pp * e; H += pn * pl * pp * (e >= 60)
+    return E, np.exp(-b.la.values), H, G
+
 def mecanique(tr, te, kx=6, kaa=5, h=12, prix=False, kaut=40, elas=1.0, melange=0):
     out = []
     for q in PO:
@@ -122,6 +135,6 @@ def mecanique(tr, te, kx=6, kaa=5, h=12, prix=False, kaut=40, elas=1.0, melange=
         X = lambda t: np.column_stack([np.ones(len(t)), base(t), t.lf - MOY, t.la - MOY]); Rg = np.diag([1e-6, 1e-6, 15, 15.])
         c = np.linalg.solve(X(a).T @ X(a) + Rg, X(a).T @ a.aa); sd = (a.aa - X(a) @ c).std(); ea = X(b) @ c
         if q == "Goalkeeper":
-            z = a.cleanSheet60.mean() / np.exp(-a.la).mean(); lp = -np.log(1 - np.clip(np.exp(-b.la) * z, .01, .9)); ln = ln + (1 - poisson.cdf(2, b.la))
+            b["pred"], b["pdec"], b["haut"], b["eaa"] = gardien(a, b, base(a), base(b), ln[0] if len(ln) else 0); b["ldec"] = b.pdec; out.append(b); continue
         b["pred"], b["pdec"], b["haut"] = esperance(lp, ln, ea, sd); b["eaa"], b["ldec"] = ea, lp; out.append(b)
     return pd.concat(out).loc[te.index]
