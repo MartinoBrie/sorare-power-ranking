@@ -23,5 +23,15 @@ jobs:
             banc4-
             modele-
       - run: git clone -q --depth 1 https://github.com/olbauday/FPL-Core-Insights fplci && pip install -q numpy pandas scipy
-      - name: Essai
-        run: ls -la cache; python3 -u recherche/europe.py
+      - name: Collecte
+        run: |
+          mkdir -p site
+          python3 -u sorare_collecte.py --pseudos pseudos.txt --sortie site/sorare-data.json | tail -12
+          python3 -u -m modele.applique site/sorare-data.json
+          python3 -u -m modele.ventes site/sorare-data.json
+          ls -la site
+          python3 - <<'P'
+          import json; d=json.load(open("site/sorare-data.json")); B=d["buts"]
+          T=[(round(100*g["x"][0]/B),round(200-100*g["x"][1]/B),c["n"],g["opp"],"dom" if g["home"] else "ext",g["date"][:10],g["cp"],g["s"]) for c in d["clubs"] for g in c["games"][:3]]
+          for t in sorted(T,reverse=True)[:8]+[("--",)]+sorted(T,key=lambda t:-t[1])[:6]+[("-- Europe",)]+[t for t in T if "uefa" in t[6]][:12]: print("  ",t)
+          P

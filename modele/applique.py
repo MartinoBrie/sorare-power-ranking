@@ -57,10 +57,21 @@ def main(chemin):
     F[["lf", "la", "xg", "xa"]] = np.nan; F["prix"] = F.slug.map(code.map(prix))
     V = variables(pd.concat([d, F], ignore_index=True), ajuste=True)
     A = V[(V.gid != "futur") & V.prim & V.comp.isin(GRANDS) & (V.gameStarted == 1) & (V.date > "2025-08-01") & V.lf.notna()]; B = V[V.gid == "futur"].set_index("j")
-    f = {}
-    for l in GRANDS:
-        M = d[(d.comp == l) & (d.dom == 1) & d.lf.notna()].drop_duplicates("gid").rename(columns={"eq": "hn", "adv": "an"}); print("  ", l, len(M), "matchs avec cotes,", int((A.comp == l).sum()), "titularisations")
-        if len(M) > 40: f[l] = forces(M, demain.date(), 90, 3, ("lf", "la"))
+    # force des équipes, apprise sur les cotes de toutes les compétitions de clubs à la fois :
+    # les coupes d'Europe relient les championnats entre eux, donc un Barcelone - Arsenal se prévoit aussi
+    M = d[(d.dom == 1) & d.club & (d.comp != "friendlies") & d.lf.notna()].drop_duplicates("gid").rename(columns={"eq": "hn", "adv": "an"})
+    f = forces(M, demain.date(), 90, 1, ("lf", "la")); print("  ", len(M), "matchs avec cotes,", len(set(M.hn) | set(M.an)), "équipes,", len(A), "titularisations")
+    def buts(g):
+        """Buts attendus pour et contre : les cotes si elles existent, sinon la force des deux équipes."""
+        if g.get("w") is not None and g.get("csOddsMe") and g.get("csOddsOpp"): return lambdas(g["w"], g["d"], g["l"], g["csOddsMe"], g["csOddsOpp"]), "cotes"
+        try: return (f(g["ts"], g["os"]) if g["home"] else f(g["os"], g["ts"])[::-1]), "forces"
+        except KeyError: return (MOY, MOY), "neutre"
+    for c in site.get("clubs") or []:
+        for g in c["games"]:
+            x, g["s"] = buts(g); g["x"] = [round(float(v), 2) for v in x]
+            for k in ("w", "d", "l", "csOddsMe", "csOddsOpp", "ts", "os"): g.pop(k, None)
+    v = [y for c in site.get("clubs") or [] for g in c["games"] if g["cp"] in GRANDS for y in g["x"]]
+    site["buts"] = round(float(np.mean(v)), 3) if v else MOY; print("  clubs :", len(site.get("clubs") or []), "| buts attendus en moyenne :", site["buts"])
     L, ou = [], []
     par = {}
     for s_, po in voulus: par.setdefault(s_, []).append(po)
@@ -69,11 +80,7 @@ def main(chemin):
             k = "%s|%s" % (q["s"], po)
             if k not in B.index: continue
             for g in q["games"]:
-                x, src = (MOY, MOY), "neutre"
-                if g.get("w") is not None and g.get("csOddsMe") and g.get("csOddsOpp"): x, src = lambdas(g["w"], g["d"], g["l"], g["csOddsMe"], g["csOddsOpp"]), "cotes"
-                elif g.get("cp") in f:
-                    try: x, src = (f[g["cp"]](g["ts"], g["os"]) if g["home"] else f[g["cp"]](g["os"], g["ts"])[::-1]), "forces"
-                    except KeyError: pass
+                x, src = buts(g)
                 z = B.loc[k].copy(); z["lf"], z["la"], z["pos"] = x[0], x[1], po; L.append(z); ou.append((g, po, src))
     X = pd.DataFrame(L).reset_index(drop=True)
     for c in X.columns:
