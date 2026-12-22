@@ -12,7 +12,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      BZZOIRO_API_KEY: ${{ secrets.BZZOIRO_API_KEY }}
       SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
     steps:
       - uses: actions/checkout@v4
@@ -23,19 +22,6 @@ jobs:
           restore-keys: |
             banc4-
             modele-
-      - run: git clone -q --depth 1 https://github.com/olbauday/FPL-Core-Insights fplci && pip install -q numpy pandas scipy
-      - name: Collecte
-        run: |
-          mkdir -p site; ls -la cache
-          if [ ! -s cache/liste.json ]; then
-            python3 -u sorare_collecte.py --pseudos pseudos.txt --sortie site/sorare-data.json | tail -5
-            python3 -u -m modele.applique site/sorare-data.json | tail -5
-          fi
-      - run: python3 -u -c "from modele import bzzoiro as b; print(len(b.charger()))"
-      - uses: actions/cache/save@v4
-        if: always()
-        with:
-          path: cache
-          key: banc4-xg-${{ github.run_id }}
+      - run: git clone -q --depth 1 https://github.com/olbauday/FPL-Core-Insights fplci && pip install -q numpy pandas scipy scikit-learn
       - name: Essai
-        run: python3 -u recherche/essai_xg.py
+        run: python3 -u recherche/essai_v3.py
