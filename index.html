@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><title>Ma gameweek Sorare</title>
-<meta name="claude:search" content="Outil Sorare football en trois onglets : galerie de cartes filtrable et triée par prix, constructeur de compos où l'on touche un poste pour choisir son joueur, scouting de championnats entiers sur trois gameweeks, avec prix et comparaison à ses propres joueurs. Le power ranking est un score attendu calculé par un modèle pour la Premier League (buts attendus, chance d'être décisif, all-around) et une formule réglable ailleurs. Un seuil masque les joueurs peu sûrs d'être titulaires. Cartes in-season en jaune, terrain vert, import de ses données, démo avec joueurs inventés.">
+<meta name="claude:search" content="Outil Sorare football en trois onglets : galerie de cartes triée par prix, constructeur de compos et scouting des quatre grands championnats. Chaque joueur a un score projeté, avec le bonus de sa carte, et ses moyennes sur 5 et 15 matchs. Aspect terrain de foot vert, cartes in-season en jaune, démo avec joueurs inventés.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&display=swap">
 <style>
@@ -55,7 +55,7 @@ label.tg{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px
 @media(max-width:700px){.g>li{grid-template-columns:52px minmax(0,1fr) auto}.g .is,.g .cls{grid-area:2/2}.g .l{display:none}.g .pr{width:52px}}
 </style>
 <section id="t-galerie" class="w" hidden aria-label="Galerie">
-<div class="f"><label>Championnat<select id="gl"></select></label><label>Saison<select id="gs"><option value="">Toutes</option><option value="in">In-season</option><option value="cl">Classic</option></select></label><label>Rareté<select id="gr"></select></label><label>Poste<select id="gp"></select></label><label>Trier par<select id="gt"><option value="p">Prix décroissant</option><option value="p2">Prix croissant</option><option value="r">Power ranking</option><option value="r2">Power ranking le plus faible</option></select></label><label>Joueur ou club<input type="search" id="gq"></label><label class="tg"><input type="checkbox" id="gu">Hors de mes compos</label></div>
+<div class="f"><label>Championnat<select id="gl"></select></label><label>Saison<select id="gs"><option value="">Toutes</option><option value="in">In-season</option><option value="cl">Classic</option></select></label><label>Rareté<select id="gr"></select></label><label>Poste<select id="gp"></select></label><label>Trier par<select id="gt"><option value="p">Prix décroissant</option><option value="p2">Prix croissant</option><option value="r">Score projeté</option><option value="r2">Score projeté le plus faible</option></select></label><label>Joueur ou club<input type="search" id="gq"></label><label class="tg"><input type="checkbox" id="gu">Hors de mes compos</label></div>
 <div class="sum" id="gsum" role="status"></div><ul class="li g" id="glist"></ul><button class="b more" id="gmore">Afficher plus</button></section>
 
 <style>
@@ -80,6 +80,7 @@ label.tg{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px
 .k .who{display:block;font-weight:700;font-size:17px;line-height:1.15;padding:6px 8px 0;overflow-wrap:anywhere}
 .k .vs{font-size:14px;color:var(--dim);padding:2px 8px 8px}
 .mini{display:grid;grid-template-columns:1fr 1fr;gap:3px 12px;margin:auto 12px 48px;font-size:14px}
+.mini .w2{grid-column:1/-1}.bo{font-size:13px;font-weight:600;color:var(--dim);padding-bottom:8px}
 .mini span{display:flex;justify-content:space-between;color:var(--dim)}.mini b{color:var(--ink);white-space:nowrap}
 .k .op{position:absolute;inset:auto 10px 10px;display:flex;gap:6px}
 .k .op button{flex:1;min-height:40px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;font-size:13px;font-weight:600;padding:0 2px}
@@ -93,7 +94,7 @@ label.tg{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px
 <div class="w f"><label>Championnat<select id="cl"></select></label><label>Gameweek<select id="cg"></select></label><label>Rareté<select id="cr"></select></label><label>Titulaire mini (%)<input type="number" id="cm" min="0" max="100" step="5" inputmode="numeric"></label><label class="tg"><input type="checkbox" id="ci">Masquer les Classic</label></div>
 <div class="pitch"><svg aria-hidden="true"><line x1="50%" y1="0" x2="50%" y2="100%"/><circle cx="50%" cy="58%" r="110"/><rect x="-2" y="22%" width="15%" height="72%"/><rect x="85%" y="22%" width="16%" height="72%"/><rect x="-2" y="40%" width="6%" height="36%"/><rect x="94%" y="40%" width="7%" height="36%"/></svg>
 <div class="w"><div class="bar"><div class="teams" id="teams" role="group" aria-label="Équipe"></div><div class="tot" id="tot" role="status"></div></div><p class="warn" id="warn" role="alert" hidden></p><div class="five" id="five"></div>
-<div class="acts"><button class="b p" id="auto">Meilleure compo</button><button class="b o" id="clear">Vider l'équipe</button><button class="b o" id="set">Régler le power ranking</button></div></div></div></section>
+<div class="acts"><button class="b p" id="auto">Meilleure compo</button><button class="b o" id="clear">Vider l'équipe</button><button class="b o" id="set">D'où viennent ces scores ?</button></div></div></div></section>
 
 <style>
 .s>li{grid-template-columns:56px minmax(0,1.1fr) minmax(0,2.2fr) 90px}
@@ -107,7 +108,7 @@ label.tg{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px
 @media(max-width:800px){.s>li{grid-template-columns:52px minmax(0,1fr) auto}.gws{grid-area:2/1/3/4}.s .pr{width:52px}.gw{padding:6px 7px}}
 </style>
 <section id="t-scouting" class="w" hidden aria-label="Scouting">
-<div class="f"><label>Horizon<select id="sh"><option value="1">Prochain match</option><option value="2">2 matchs</option><option value="3" selected>3 matchs</option></select></label><label>Championnat<select id="sl"></select></label><label>Poste<select id="sp"></select></label><label>Rareté<select id="sr"></select></label><label>Saison<select id="ss"><option value="in">In-season</option><option value="cl">Classic</option></select></label><label>Prix max (€)<input type="number" id="sm" min="0" step="0.5" inputmode="decimal"></label><label>Trier par<select id="st"><option value="r">Power ranking</option><option value="d">Chance d'être décisif</option><option value="q">Power ranking par euro</option><option value="p">Prix croissant</option></select></label><label>Titulaire mini (%)<input type="number" id="sn" min="0" max="100" step="5" inputmode="numeric"></label><label>Joueur ou club<input type="search" id="sq"></label><label class="tg"><input type="checkbox" id="so" checked>Masquer mes joueurs</label><label class="tg"><input type="checkbox" id="sv" checked>Avec une carte en vente</label><label class="tg"><input type="checkbox" id="sb">Mieux que les miens</label></div>
+<div class="f"><label>Horizon<select id="sh"><option value="1">Prochain match</option><option value="2">2 matchs</option><option value="3" selected>3 matchs</option></select></label><label>Championnat<select id="sl"></select></label><label>Poste<select id="sp"></select></label><label>Rareté<select id="sr"></select></label><label>Saison<select id="ss"><option value="in">In-season</option><option value="cl">Classic</option></select></label><label>Prix max (€)<input type="number" id="sm" min="0" step="0.5" inputmode="decimal"></label><label>Trier par<select id="st"><option value="r">Score projeté</option><option value="d">% décisif</option><option value="q">Score projeté par euro</option><option value="p">Prix croissant</option></select></label><label>Titulaire mini (%)<input type="number" id="sn" min="0" max="100" step="5" inputmode="numeric"></label><label>Joueur ou club<input type="search" id="sq"></label><label class="tg"><input type="checkbox" id="so" checked>Masquer mes joueurs</label><label class="tg"><input type="checkbox" id="sv" checked>Avec une carte en vente</label><label class="tg"><input type="checkbox" id="sb">Mieux que les miens</label></div>
 <div class="help" id="shelp" hidden><h2>Charge la Ligue 1 et la Premier League</h2><p>Ton fichier ne contient que les joueurs de ta galerie. Relance le script avec cette commande, puis importe le nouveau fichier.</p><pre><code id="cmd"></code></pre><button class="b p" id="cp">Copier la commande</button></div>
 <div class="sum" id="ssum" role="status"></div><ul class="li s" id="slist"></ul><button class="b more" id="smore">Afficher plus</button></section>
 </main>
@@ -128,34 +129,33 @@ dialog[open]{display:flex;flex-direction:column}
 .pk .big{font:800 30px/1 var(--wide);align-self:stretch;display:grid;place-content:center;text-align:center}
 .pk .big small{font:500 13px Archivo,sans-serif;padding-top:4px}
 .sts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--line)}
-.sts.m8{grid-template-columns:repeat(4,minmax(0,1fr))!important}.sts.m8>:nth-child(5){border-left:0}.sts.m8>:nth-child(n+5){border-top:1px solid var(--line)}
-.sts>*{text-align:center;padding:7px 2px;font-size:13px;color:var(--dim);border-left:1px solid var(--line)}.sts>:first-child{border:0}
+
+.sts>*{border-top:1px solid var(--line);margin-top:-1px;text-align:center;padding:7px 2px;font-size:13px;color:var(--dim);border-left:1px solid var(--line)}.sts>:nth-child(5n+1){border-left:0}
 .sts b{display:block;font-size:18px;color:var(--ink);font-variant-numeric:tabular-nums}
 .sts input{display:block;width:62px;max-width:100%;height:28px;margin:auto;border:1px solid var(--line);border-radius:7px;background:var(--bg);text-align:center;font-weight:700;font-size:16px;padding:0}
 .sts input.e{border-style:dashed}.sts input.m{border:2px solid var(--hot)}
 .seg{display:flex;gap:4px;background:var(--soft);border-radius:14px;padding:4px;margin-bottom:18px}
 .seg button{flex:1;border:0;background:none;border-radius:11px;min-height:44px;font-weight:600;padding:0 2px}
 .seg [aria-pressed=true]{background:var(--deep);color:#fff}
-.db h3{font:800 20px/1.1 var(--wide);margin:4px 0 12px}.how{border-bottom:1px solid var(--line);margin-bottom:22px;padding-bottom:10px}.how ol{padding-left:20px;margin:0 0 14px;font-size:15px}.how li{margin-bottom:8px}.how .tg{margin-bottom:8px}
+.db h3{font:800 20px/1.1 var(--wide);margin:4px 0 12px}.how ol{padding-left:20px;margin:0 0 14px;font-size:15px}.how li{margin-bottom:8px}.how .tg{margin-bottom:8px}
 .sl{display:grid;grid-template-columns:1fr auto;padding-bottom:14px;font-weight:600}.sl input{grid-column:1/-1;width:100%;min-height:36px;accent-color:var(--pitch)}
 .db p{margin:0 0 14px;font-size:15px;color:var(--dim)}
-@media(max-width:640px){dialog{margin:auto 0 0;width:100vw;height:90dvh;border-radius:20px 20px 0 0}.sts{grid-template-columns:4fr 4fr 6fr 5fr 6fr}.sts b{font-size:16px;white-space:nowrap}.pk .go{grid-template-columns:72px minmax(0,1fr) auto;gap:10px;padding-right:10px}.db,.df{padding-inline:14px}}
+@media(max-width:640px){dialog{margin:auto 0 0;width:100vw;height:90dvh;border-radius:20px 20px 0 0}.sts b{font-size:16px;white-space:nowrap}.pk .go{grid-template-columns:72px minmax(0,1fr) auto;gap:10px;padding-right:10px}.db,.df{padding-inline:14px}}
 </style>
 <dialog id="pick" aria-labelledby="pt"><div class="dh"><h2 id="pt"></h2><button class="b" data-close>Fermer</button></div>
-<div class="df"><label class="tg"><input type="checkbox" id="pi">Masquer les Classic</label><label class="mn">Titulaire mini (%)<input type="number" id="pm" min="0" max="100" step="5" inputmode="numeric"></label><select id="ps" aria-label="Trier par"><option value="v">Tri : power ranking</option><option value="l5">Tri : L5</option><option value="l15">Tri : L15</option><option value="diff">Tri : score prédit</option><option value="dec">Tri : chance d'être décisif</option><option value="cs">Tri : % clean sheet</option></select></div><div class="db" id="plist"></div></dialog>
-<dialog id="cfg" aria-labelledby="ct"><div class="dh"><h2 id="ct">Power ranking</h2><button class="b" data-close>Fermer</button></div><div class="db">
-<div class="how"><h3>Premier League : le modèle</h3><label class="tg"><input type="checkbox" id="wa">Utiliser le modèle</label>
-<p>La note est le <b>score Sorare attendu si le joueur est titulaire</b>. Elle se construit en quatre étapes.</p>
+<div class="df"><label class="tg"><input type="checkbox" id="pi">Masquer les Classic</label><label class="mn">Titulaire mini (%)<input type="number" id="pm" min="0" max="100" step="5" inputmode="numeric"></label><select id="ps" aria-label="Trier par"><option value="v">Tri : score projeté</option><option value="l5">Tri : L5</option><option value="l15">Tri : L15</option><option value="ds5">Tri : DS5</option><option value="aa5">Tri : AA5</option><option value="dec">Tri : % décisif</option><option value="cs">Tri : % clean sheet</option><option value="st">Tri : % titulaire</option></select></div><div class="db" id="plist"></div></dialog>
+<dialog id="cfg" aria-labelledby="ct"><div class="dh"><h2 id="ct">Score projeté</h2><button class="b" data-close>Fermer</button></div><div class="db how">
+<p>Le <b>score projeté brut</b> est le score Sorare attendu si le joueur est titulaire. Le <b>score projeté</b> y ajoute le bonus de ta carte : niveau, in-season et collection.</p>
 <ol><li><b>Buts attendus pour et contre.</b> Tirés des cotes, une fois retirés 10 % de marge. Sans cotes, le modèle utilise la force de chaque équipe, apprise sur les cotes des matchs passés.</li>
-<li><b>Chance d'être décisif.</b> Les xG et xA du joueur, par match et en donnant plus de poids aux récents, sont ajustés aux buts attendus de son équipe. S'ajoutent les penalties provoqués et les sauvetages. La « cote juste » est la cote sans marge correspondante. Pour un gardien, c'est la chance de clean sheet.</li>
-<li><b>All-around attendu.</b> Sa moyenne récente, corrigée de la difficulté des matchs passés, puis adaptée au match à venir.</li>
-<li><b>Score attendu.</b> Le barème Sorare (35, 60, 70…) appliqué à toutes les issues possibles.</li></ol>
-<p>Un joueur avec peu de matchs est ramené vers la moyenne de son poste et de son prix Fantasy Premier League.</p>
-<p>Testé sur 6 023 titularisations de 2026, en prédisant chaque mois sans connaître la suite. Il classe mieux les joueurs que la projection de Sorare et que la formule simple. Mais un match reste surtout du hasard : sers-t'en pour bien choisir sur la durée, pas pour deviner un score.</p>
-<p id="msrc"></p><p>Données : Sorare et <a href="https://github.com/olbauday/FPL-Core-Insights" style="color:inherit">FPL Core Insights</a>.</p></div>
-<h3>Autres championnats : la formule simple</h3><p>Règle le poids de chaque critère, poste par poste. Seules les proportions comptent.</p><div class="seg" id="wp" role="group" aria-label="Poste"></div><div id="ws"></div>
-<p>Le score prédit vient des cotes du match. À égalité, il vaut 50, puis chaque but d'écart ajoute ou retire 20 : un 3-0 rapporte plus qu'un 2-1. Un clean sheet à 28 %, valeur moyenne, vaut 50. La chance d'être titulaire ne compte pas ici : elle sert seulement de filtre.</p>
-<button class="b" id="wd">Poids par défaut</button> <button class="b" id="reset">Tout effacer et revoir la démo</button></div></dialog>
+<li><b>% décisif.</b> Les occasions que le joueur obtient et crée d'habitude, ajustées aux buts attendus de son équipe. S'ajoutent les penalties provoqués et les sauvetages.</li>
+<li><b>All-around attendu.</b> Sa moyenne récente au poste de la carte, corrigée de la difficulté des matchs passés, puis adaptée au match à venir.</li>
+<li><b>Score.</b> Le barème Sorare (35, 60, 70…) appliqué à toutes les issues possibles.</li></ol>
+<h3>Les abréviations</h3><p>DS est le score décisif et AA le all-around, en moyenne sur les 5 ou 15 derniers matchs joués en club. Un joueur qui existe à deux postes a des moyennes différentes pour chacun.</p>
+<h3>% titulaire</h3><p>Disponible en Premier League seulement. Il combine l'état annoncé par la Fantasy Premier League (blessure, doute, suspension) et ses titularisations récentes. Ailleurs, un tiret s'affiche. Tu peux écrire ton propre pourcentage dans la liste des joueurs.</p>
+<p>Quand le pourcentage est inconnu, les joueurs titulaires moins d'une fois sur deux récemment sont masqués, sauf si tu mets le seuil à 0.</p>
+<h3>Fiabilité</h3><p>Un match reste surtout du hasard : sers-t'en pour bien choisir sur la durée, pas pour deviner un score. <span id="msrc"></span></p>
+<p>Données : Sorare, Fantasy Premier League et <a href="https://github.com/olbauday/FPL-Core-Insights" style="color:inherit">FPL Core Insights</a>.</p>
+<button class="b" id="reset">Tout effacer et revoir la démo</button></div></dialog>
 
 <dialog id="gh" aria-labelledby="gt2"><div class="dh"><h2 id="gt2">Mettre à jour maintenant</h2><button class="b" data-close>Fermer</button></div><div class="db">
 <p>Les données se mettent à jour toutes les 6 heures. Pour lancer une mise à jour toi-même avec ce bouton, colle une fois ton jeton GitHub. Il reste dans ce navigateur.</p>
@@ -180,12 +180,15 @@ function demo(){let a=7;const R=()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>
    for(const[me,op,hm]of[[h,b,true],[b,h,false]])fx[me].push({gw:731+k,date:d,opp:cl[op],home:hm,comp:lgn,w:0|1e4*(hm?q[0]:q[2]),d:0|1e4*q[1],l:0|1e4*(hm?q[2]:q[0]),cs:Math.exp(-(hm?lb:lh)),csOpp:Math.exp(-(hm?lh:lb)),start:null})}));
   cl.forEach((c,ci)=>['Goalkeeper','Defender','Defender','Defender','Midfielder','Midfielder','Midfielder','Forward','Forward'].forEach(pos=>{let n;do n=pick(F)+' '+pick(N);while(seen[n]);seen[n]=1;
    const l15=Math.round(30+R()*34*pw[ci]**.5),s=n.toLowerCase().replace(/\W+/g,'-'),st=Math.round(Math.min(95,(R()<.25?20:62)+R()*38)/5)*5,v=Math.max(.4,Math.exp((l15-38)/9)*(.55+R()*.8));
-   players.push({s,n,pos,club:c,lg,lgn,l5:Math.round(Math.max(15,l15+(R()-.5)*22)),l15,abs:R()<.05?'Blessé':null,src:'sorare',start:null,games:fx[ci].map((g,i)=>({...g,start:Math.max(5,Math.min(95,st+(i?(R()*4-2|0)*5:0)))})),price:{limited:{in:+(v*1.5).toFixed(2),cl:+(v*.6).toFixed(2)},rare:{in:+(v*7).toFixed(2),cl:+(v*2.8).toFixed(2)}}});
-   if(R()<(lg==='ligue-1-fr'?.6:.3)||pos==='Goalkeeper'&&R()<.5)cards.push({id:s+cards.length,p:s,r:R()<.85?'limited':'rare',in:R()<.68,yr:2026,sn:1+(R()*999|0),pow:+(1+R()*.12).toFixed(3),gr:R()*15|0,ask:null})}))}
- cards.forEach(c=>{if(!c.in)c.yr=2022+(R()*4|0);if(c.r==='rare')c.sn=1+c.sn%100});
+   const pc2=R()<.12&&pos==='Midfielder'?'Defender':pos,gk=pos==='Goalkeeper',ab=R()<.05?'Blessé':null,PF={},G=fx[ci].map(g=>({...g,m:{}}));
+   for(const o of new Set([pos,pc2])){const k=o===pos?0:-4,l=l15+k,w=Math.round(Math.max(15,l+(R()-.5)*22)),ds=gk?40:o==='Forward'?45:39;PF[o]={l5:w,ds5:ds,aa5:w-ds,l15:l,ds15:ds,aa15:l-ds,s10:st/100};
+    for(const g of G){const[x,y]=[-Math.log(g.csOpp),-Math.log(g.cs)];g.m[o]={e:+(.55*l+22+5*(x-1.35)-(gk||o==='Defender'?6:1)*(y-1.35)).toFixed(1),d:gk?100*g.cs:Math.min(65,(o==='Forward'?32:o==='Defender'?14:23)*x/1.35*(l/48)),x:[x,y]}}}
+   players.push({s,n,pos,posc:pc2,club:c,lg,lgn,l5:PF[pos].l5,l15,abs:ab,start:lg==='premier-league-gb-eng'?st:null,pf:PF,games:G,price:{limited:{in:+(v*1.5).toFixed(2),cl:+(v*.6).toFixed(2)},rare:{in:+(v*7).toFixed(2),cl:+(v*2.8).toFixed(2)}}});
+   if(R()<(lg==='ligue-1-fr'?.6:.3)||pos==='Goalkeeper'&&R()<.5)cards.push({id:s+cards.length,p:s,pos:[pos],r:R()<.85?'limited':'rare',in:R()<.68,yr:2026,sn:1+(R()*999|0),pow:+(1+R()*.12).toFixed(3),gr:R()*15|0,ask:null})}))}
+ cards.forEach(c=>{if(!c.in){c.yr=2022+(R()*4|0);c.pos=[players.find(p=>p.s===c.p).posc]}if(c.r==='rare')c.sn=1+c.sn%100});
  return{v:1,demo:true,pseudo:'démo',genere:null,raretes:['limited','rare'],players,cards}}
 
-// ---- Buts attendus et power ranking
+// ---- Buts attendus
 const pois=(l,n)=>{let p=Math.exp(-l);for(let i=1;i<=n;i++)p*=l/i;return p};
 function wdl(h,a){let w=0,d=0,l=0;for(let i=0;i<9;i++)for(let j=0;j<9;j++){const p=pois(h,i)*pois(a,j);i>j?w+=p:i<j?l+=p:d+=p}return[w,d,l]}
 const inv=new Map;
@@ -195,23 +198,24 @@ function goals(g){if(g._x)return g._x;const c=x=>Math.max(.15,Math.min(4,x));let
  else if(g.w!=null&&g.d!=null&&g.l!=null&&g.w+g.d+g.l>0){x=solve(g.w,g.d,g.l).slice();if(g.cs>0)x[1]=c(-Math.log(g.cs/MRG));if(g.csOpp>0)x[0]=c(-Math.log(g.csOpp/MRG))}
  Object.defineProperty(g,'_x',{value:x||[null,null]});return g._x}
 
-// ---- Power ranking : moyenne pondérée de L5, L15, score prédit et clean sheet (la titularisation n'y entre pas)
-const CR=[['l5','L5'],['l15','L15'],['diff','Score prédit'],['cs','Clean sheet']];
-const DW=()=>({Goalkeeper:{l5:30,l15:20,diff:20,cs:30},Defender:{l5:35,l15:25,diff:20,cs:20},Midfielder:{l5:40,l15:30,diff:25,cs:5},Forward:{l5:40,l15:30,diff:30,cs:0}});
-const S0=()=>({wv:3,adv:true,w:DW(),min:60,is:false,teams:{},ov:{}});
-let D,by,GW,GWD={},S=S0(),team=0,shown=60,slot=0,wpos='Goalkeeper';
-const cap=x=>Math.max(0,Math.min(100,x));
-function startOf(p,g){if(p.abs)return 0;return S.ov[p.s+'|'+g.gw]??g.start??p.start??p.games.find(x=>x.start!=null)?.start??null}
-const MRG=1.1; // marge du bookmaker, mesurée sur les matchs passés
-function facts(p,g){const m=S.adv?g.m:null,[x,y]=m?m.x:goals(g);return{g,m,x,y,l5:p.l5??null,l15:p.l15??null,diff:x==null?null:x-y,cs:y!=null?100*Math.exp(-y):null,dec:m?.d??null,st:startOf(p,g)}}
+// ---- Score projeté : calculé en amont pour chaque joueur ET chaque poste
+const GL=[['ligue-1-fr','Ligue 1'],['premier-league-gb-eng','Premier League'],['laliga-es','LaLiga'],['bundesliga-de','Bundesliga']],big=p=>GL.some(g=>g[0]===p.lg),lname=p=>GL.find(g=>g[0]===p.lg)?.[1]??p.lgn;
+const S0=()=>({wv:4,min:60,is:false,teams:{},ov:{}});
+let D,by,GW,GWD={},S=S0(),team=0,shown=60,slot=0;
+const cap=x=>Math.max(0,Math.min(100,x)),MRG=1.1;
+const pf=(p,o)=>p.pf?.[o]??(o===p.pos||!p.pf?{l5:p.l5,l15:p.l15}:{});
+function startOf(p,g){return p.abs?0:S.ov[p.s+'|'+g.gw]??p.start??null}
+function facts(p,g,o){const m=g.m?.[o],[x,y]=m?m.x:goals(g),f=pf(p,o);return{g,m,o,x,y,...f,cs:y!=null?100*Math.exp(-y):null,dec:m?.d??null,st:startOf(p,g),v:m?.e??((f.l5??0)+(f.l15??f.l5??0))/2}}
 const ahead=(p,n)=>p.games.filter(g=>+new Date(g.date)>Date.now()-864e4).slice(0,n);
-function rank(p,gw,only){let best=null;for(const g of only?[only]:p.games){if(!only&&g.gw!==gw)continue;const r=facts(p,g),w=S.w[p.pos],note={l5:p.l5j??r.l5,l15:p.l15j??r.l15,diff:r.diff==null?null:cap(50+20*r.diff),cs:r.cs==null?null:cap(r.cs*50/28)};
-  let a=0,b=0;for(const[k]of CR)if(note[k]!=null){a+=w[k]*note[k];b+=w[k]}
-  r.v=r.m?r.m.e:b?a/b:0;if(!best||r.v>best.v)best=r}return best}
-const next=p=>{const g=ahead(p,1)[0];return g?rank(p,0,g):null},tit=(p,r)=>(r?.st!=null&&p.src==='estime'&&S.ov[p.s+'|'+r.g.gw]==null?'~':'')+pc(r?.st);
-const sure=r=>!r||r.st==null||r.st>=S.min; // chance inconnue : on affiche
+function rank(p,gw,o,only){let b=null;for(const g of only?[only]:p.games){if(!only&&g.gw!==gw)continue;const r=facts(p,g,o);if(!b||r.v>b.v)b=r}return b}
+const next=(p,o)=>{const g=ahead(p,1)[0];return g?rank(p,0,o,g):null};
+const rare=r=>r.st==null&&r.s10!=null&&r.s10<.5; // titularisation inconnue, mais rarement aligné
+const sure=r=>!r||S.min<=0||(r.st==null?!rare(r):r.st>=S.min);
 const sc=r=>r?.x==null?'–':f1(r.x)+'\u00a0-\u00a0'+f1(r.y);
-const heat=(v,m)=>`background:color-mix(in srgb,var(--pitch) ${Math.round(Math.max(0,Math.min(1,m?(v-42)/22:(v-28)/45))*58)}%,var(--soft))`,cote=d=>d>0?(100/d).toLocaleString('fr-FR',{maximumFractionDigits:d>20?1:0}):'–';
+const heat=v=>`background:color-mix(in srgb,var(--pitch) ${Math.round(Math.max(0,Math.min(1,(v-42)/24))*58)}%,var(--soft))`;
+const bonus=c=>'+'+((c.pow-1)*100).toLocaleString('fr-FR',{maximumFractionDigits:1})+' %';
+// les détails demandés, dans l'ordre ; clean sheet et décisif selon le poste
+const det=(p,r,o)=>{const f=r??pf(p,o);return[['Brut',r?f1(r.v):'–'],['L5',f0(f.l5)],['L15',f0(f.l15)],['DS5',f0(f.ds5)],['DS15',f0(f.ds15)],['AA5',f0(f.aa5)],['AA15',f0(f.aa15)],...(o==='Goalkeeper'||o==='Defender'?[['Clean sheet',pc(r?.cs)]]:[]),...(o!=='Goalkeeper'?[['Décisif',pc(r?.dec)]]:[])]};
 const val=c=>by[c.p].price?.[c.r]?.[c.in?'in':'cl']??null,sea=c=>c.in?'<span class="is">In-season</span>':`<span class="cls">Classic ${E(c.yr)}</span>`;
 const vs=g=>(g.home?'reçoit ':'à ')+E(g.opp),day=g=>new Date(g.date).toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'});
 
@@ -220,58 +224,55 @@ const save=()=>LS.set('mgw-etat',S);
 function check(d){if(d?.v!==1||!Array.isArray(d.players)||!Array.isArray(d.cards)||!d.players.every(p=>p&&typeof p.s==='string'&&Array.isArray(p.games)))throw 0;return d}
 function load(d){if(d.galeries?.length){const m=LS.get('mgw-moi'),g=d.galeries.find(x=>x.pseudo===m)||d.galeries[0];d.pseudo=g.pseudo;d.cards=g.cards;$('me').innerHTML=d.galeries.map(x=>`<option ${x===g?'selected':''}>${E(x.pseudo)}</option>`).join('')}$('mel').hidden=!(d.galeries?.length>1);
  D=d;for(const k in S.teams)if(k.split('|').length===4){S.teams[k+'|'+D.pseudo]=S.teams[k];delete S.teams[k]}
- by=Object.create(null);D.players=D.players.filter(p=>POS[p.pos]);D.players.forEach(p=>by[p.s]=p);D.cards=D.cards.filter(c=>by[c.p]);
+ by=Object.create(null);D.players=D.players.filter(p=>POS[p.pos]);D.players.forEach(p=>by[p.s]=p);D.cards=D.cards.filter(c=>by[c.p]);D.cards.forEach(c=>c.o=POS[c.pos?.[0]]?c.pos[0]:by[c.p].pos);D.players.forEach(p=>{if(!POS[p.posc])p.posc=p.pos});
  const premier=!GW;GWD={};D.players.forEach(p=>p.games.forEach(g=>{if(g.gw!=null&&+new Date(g.date)>Date.now()-864e4&&!(GWD[g.gw]<=g.date))GWD[g.gw]=g.date}));GW=Object.keys(GWD).map(Number).sort((a,b)=>a-b).slice(0,8);
  const lg=l=>{const n={},m={};l.forEach(p=>{n[p.lg]=(n[p.lg]??0)+1;m[p.lg]=p.lgn});return Object.keys(n).sort((a,b)=>n[b]-n[a]).map(k=>[k,m[k]+' ('+n[k]+')'])},mine=lg(D.cards.map(c=>by[c.p])),op=(l,t)=>(t?`<option value="">${t}</option>`:'')+l.map(([v,n])=>`<option value="${E(v)}">${E(n)}</option>`).join('');
  const rr=RAR.filter(r=>D.raretes?.includes(r)).map(r=>[r,RN[r]]),fill=(i,h)=>{const o=$(i).value;$(i).innerHTML=h;if(o&&[...$(i).options].some(x=>x.value===o))$(i).value=o};
- fill('gl',op(mine,'Tous'));fill('cl',op(mine)+'<option value="">Tous mes joueurs</option>');{const v=LS.get('mgw-ligue')??'ligue-1-fr';if(premier&&[...$('cl').options].some(x=>x.value===v))$('cl').value=v}fill('sl',op(lg(D.players),'Tous'));fill('gr',op(rr,'Toutes'));fill('cr',op(rr));fill('sr',op(rr));
+ fill('gl',op(mine,'Tous'));fill('cl',op(GL.map(([k,n])=>[k,n+' ('+D.cards.filter(c=>by[c.p].lg===k).length+')']))+'<option value="">Les 4 championnats</option>');{const v=LS.get('mgw-ligue')??'ligue-1-fr';if(premier&&[...$('cl').options].some(x=>x.value===v))$('cl').value=v}fill('sl',op(GL,'Les 4 championnats'));fill('gr',op(rr,'Toutes'));fill('cr',op(rr));fill('sr',op(rr));
  for(const i of['gp','sp'])fill(i,op(P4.map(p=>[p,PL[p]]),'Tous'));weeks();
  $('src').textContent=D.demo?'Démo : joueurs, cotes et prix inventés.':`${D.galeries?.length>1?'Données':`Galerie de ${D.pseudo}, données`} du ${new Date(D.genere).toLocaleString('fr-FR',{dateStyle:'long',timeStyle:'short'})}.`}
 
 // ---- Compos
-function weeks(neuf){const l=$('cl').value,o=$('cg').value,m=[...new Set(D.cards.map(c=>c.p))].map(s=>by[s]).filter(p=>!l||p.lg===l),n=GW.map(g=>m.filter(p=>p.games.some(x=>x.gw===g)).length);
+function weeks(neuf){const l=$('cl').value,o=$('cg').value,m=[...new Set(D.cards.map(c=>c.p))].map(s=>by[s]).filter(p=>l?p.lg===l:big(p)),n=GW.map(g=>m.filter(p=>p.games.some(x=>x.gw===g)).length);
  $('cg').innerHTML=GW.map((g,i)=>`<option value="${g}">GW ${g}, ${new Date(GWD[g]).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})} (${n[i]} joueur${n[i]>1?'s':''})</option>`).join('');
  const k=GW.indexOf(+o);$('cg').value=!neuf&&k>=0&&n[k]?o:GW[Math.max(0,n.findIndex(x=>x>=5)<0?n.findIndex(x=>x):n.findIndex(x=>x>=5))]??''}
 const SL=['Goalkeeper','Defender','Midfielder','Forward','X'];
 const key=()=>[$('cg').value,$('cl').value,$('cr').value,team,D.pseudo].join('|'),NO=()=>({c:[null,null,null,null,null],k:null});
 const cur=()=>S.teams[key()]??=NO(),cid=id=>D.cards.find(c=>c.id===id);
 function used(gw,except){const u=new Map;for(const[k,t]of Object.entries(S.teams)){const q=k.split('|');if(q[0]===String(gw)&&q[4]===D.pseudo&&k!==except)t.c.forEach(i=>i&&u.set(i,+q[3]+1))}return u}
-function pool(){const gw=+$('cg').value,lg=$('cl').value,m=RAR.indexOf($('cr').value);return D.cards.filter(c=>(!S.is||c.in)&&(!lg||by[c.p].lg===lg)&&RAR.indexOf(c.r)>=m).map(c=>({c,p:by[c.p],r:rank(by[c.p],gw)})).sort((a,b)=>(b.r?.v??-1)-(a.r?.v??-1)||b.c.pow-a.c.pow)}
-function auto(){const t=cur(),u=used($('cg').value,key()),P=pool().filter(x=>x.r&&x.r.v>0&&!x.p.abs&&sure(x.r)&&!u.has(x.c.id)),q=P4.map(p=>P.filter(x=>x.p.pos===p).slice(0,8)),ex=P.filter(x=>x.p.pos!=='Goalkeeper').slice(0,16),v=x=>x.r.v*x.c.pow;let b=null,bs=-1;
+function pool(){const gw=+$('cg').value,lg=$('cl').value,m=RAR.indexOf($('cr').value);return D.cards.filter(c=>(!S.is||c.in)&&(lg?by[c.p].lg===lg:big(by[c.p]))&&RAR.indexOf(c.r)>=m).map(c=>({c,p:by[c.p],r:rank(by[c.p],gw,c.o)})).sort((a,b)=>pv(b)-pv(a))}
+const pv=x=>x.r?x.r.v*x.c.pow:-1;
+function auto(){const t=cur(),u=used($('cg').value,key()),P=pool().filter(x=>x.r&&x.r.v>0&&!x.p.abs&&sure(x.r)&&!u.has(x.c.id)),q=P4.map(p=>P.filter(x=>x.c.o===p).slice(0,8)),ex=P.filter(x=>x.c.o!=='Goalkeeper').slice(0,16),v=x=>x.r.v*x.c.pow;let b=null,bs=-1;
  for(const g of q[0])for(const d of q[1])for(const m of q[2])for(const f of q[3])for(const x of ex){const l=[g,d,m,f,x];if(l.filter(y=>!y.c.in).length>1||new Set(l.map(y=>y.p.s)).size<5)continue;const s=l.reduce((n,y)=>n+v(y),0)+.5*Math.max(...l.map(y=>y.r.v));if(s>bs){bs=s;b=l}}
  if(!b)return false;t.c=b.map(x=>x.c.id);t.k=b.reduce((a,x)=>x.r.v>a.r.v?x:a).c.id;save();return true}
 function compos(msg){const t=cur(),gw=+$('cg').value;t.c=t.c.map(i=>i&&cid(i)?i:null);$('ci').checked=$('pi').checked=S.is;
  $('teams').innerHTML=[1,2,3,4].map(i=>`<button data-t="${i-1}" aria-pressed="${i-1===team}">Équipe ${i}</button>`).join('');
  let tot=0,cl=0,n=0;$('five').innerHTML=t.c.map((i,k)=>{const nm=P1[SL[k]];if(!i)return`<div class="k no"><button class="go" data-o="${k}"><i aria-hidden="true">+</i>${nm}</button></div>`;
-  const c=cid(i),p=by[c.p],r=rank(p,gw),v=r?.v??0;tot+=v*c.pow+(t.k===i?v*.5:0);n++;if(!c.in)cl++;
-  return`<div class="k ${c.in?'in':''}"><button class="go" data-o="${k}" aria-label="Changer ${E(p.n)}, ${nm}"><span class="sea">${nm}, ${c.in?'In-season':'Classic'}</span><span class="big">${f1(v)}</span><span class="who">${E(p.n)}</span><span class="vs">${E(p.club)}, ${r?vs(r.g):'pas de match'}</span><span class="mini"><span>L5 <b>${f0(p.l5)}</b></span><span>L15 <b>${f0(p.l15)}</b></span><span style="grid-column:1/-1">Score <b>${sc(r)}</b></span><span style="grid-column:1/-1">${r?.m?`Décisif <b>${pc(r.dec)}</b>`:`Clean sheet <b>${pc(r?.cs)}</b>`}</span>${r?.m?`<span style="grid-column:1/-1">All-around <b>${f0(r.m.a)}</b></span>`:''}<span style="grid-column:1/-1" title="~ : estimé sur les 10 derniers matchs">Titulaire <b>${p.abs?E(p.abs):tit(p,r)}</b></span></span></button><div class="op"><button data-k="${E(i)}" aria-pressed="${t.k===i}">Capitaine</button><button data-x="${k}" aria-label="Retirer ${E(p.n)}">Retirer</button></div></div>`}).join('');
- $('tot').innerHTML=`<strong>${f1(tot)}</strong><span>${t.c.some(i=>i&&rank(by[cid(i).p],gw)?.m)?'points attendus':'power total'}, bonus et capitaine<br>${n}/5 joueurs, ${n-cl} in-season</span>`;
+  const c=cid(i),p=by[c.p],r=rank(p,gw,c.o),v=(r?.v??0)*c.pow;tot+=v+(t.k===i?(r?.v??0)*.5:0);n++;if(!c.in)cl++;
+  return`<div class="k ${c.in?'in':''}"><button class="go" data-o="${k}" aria-label="Changer ${E(p.n)}, ${nm}"><span class="sea">${k===4?`Extra ${POS[c.o]}`:nm}, ${c.in?'In-season':'Classic'}</span><span class="big">${f1(v)}</span><span class="who">${E(p.n)}</span><span class="vs">${E(p.club)}, ${r?vs(r.g):'pas de match'}</span><span class="bo">${bonus(c)} avec ta carte</span><span class="mini">${det(p,r,c.o).map(([n,x])=>`<span${n.length>4||n==='Brut'?' class="w2"':''}>${n==='Brut'?'Projeté brut':n} <b>${x}</b></span>`).join('')}<span class="w2">Titulaire <b>${p.abs?E(p.abs):pc(r?.st)}</b></span></span></button><div class="op"><button data-k="${E(i)}" aria-pressed="${t.k===i}">Capitaine</button><button data-x="${k}" aria-label="Retirer ${E(p.n)}">Retirer</button></div></div>`}).join('');
+ $('tot').innerHTML=`<strong>${f1(tot)}</strong><span>score projeté, avec capitaine<br>${n}/5 joueurs, ${n-cl} in-season</span>`;
  const w=msg||(cl>1?`${cl} cartes Classic : une seule est autorisée.`:'');$('warn').textContent=w;$('warn').hidden=!w}
 function picker(){const sp=SL[slot],s=$('ps').value,gw=+$('cg').value,u=used(gw,key()),t=cur(),off=x=>!x.r||u.has(x.c.id)||t.c.some((i,k)=>i&&k!==slot&&cid(i)?.p===x.c.p);
  $('pt').textContent=sp==='X'?'Joueur extra':PL[sp];
- const all=pool().filter(x=>sp==='X'?x.p.pos!=='Goalkeeper':x.p.pos===sp),l=all.filter(x=>sure(x.r)),hid=all.length-l.length;l.sort((a,b)=>off(a)-off(b)||(b.r?.[s]??-99)-(a.r?.[s]??-99));
+ const all=pool().filter(x=>sp==='X'?x.c.o!=='Goalkeeper':x.c.o===sp),sv=x=>s==='v'?pv(x):x.r?.[s]??-99,l=all.filter(x=>sure(x.r)),hid=all.length-l.length;l.sort((a,b)=>off(a)-off(b)||sv(b)-sv(a)||pv(b)-pv(a));
  $('plist').innerHTML=l.map(x=>{const{c,p,r}=x,o=off(x),why=!r?'Pas de match':u.has(c.id)?'Dans l’équipe '+u.get(c.id):o?'Déjà dans cette équipe':'';
-  return`<div class="pk ${c.in?'in':''} ${o?'off':''}"><button class="go" data-a="${E(c.id)}" ${o?'disabled':''}><span class="big" style="${heat(r?.v??0,r?.m)}">${r?f1(r.v):'–'}<small>${r?.m?'pts attendus':'power'}</small></span><span class="nm"><b>${E(p.n)}${t.c[slot]===c.id?' ✓':''}</b><small>${sp==='X'?POS[p.pos]+', ':''}${E(p.club)}, ${RN[c.r]||E(c.r)}</small><small>${why||vs(r.g)+', '+day(r.g)}${r?.m?.n<8?', peu de matchs connus':''}${r?.m?.s==='forces'?', cotes pas encore sorties':''}</small></span>${sea(c)}</button><div class="sts ${r?.m?'m8':''}"><span>L5<b>${f0(p.l5)}</b></span><span>L15<b>${f0(p.l15)}</b></span><span>Score<b>${sc(r)}</b></span><span>Clean sheet<b>${pc(r?.cs)}</b></span>${r?.m?`<span>Décisif<b>${pc(r.dec)}</b></span><span>Cote juste<b>${cote(r.dec)}</b></span><span>All-around<b>${f0(r.m.a)}</b></span>`:''}${p.abs||!r?`<span>Titulaire<b>${p.abs?E(p.abs):'–'}</b></span>`:`<label>Titulaire<input inputmode="numeric" class="${S.ov[p.s+'|'+gw]!=null?'m':p.src==='estime'?'e':''}" data-s="${E(p.s)}" value="${r.st==null?'?':r.st+' %'}" aria-label="Chance de titularisation de ${E(p.n)}"></label>`}</div></div>`}).join('')||`<p>Aucune carte à ce poste pour ce championnat${S.is?', une fois les Classic masquées':''}${hid?' au-dessus de ton seuil':''}.</p>`;if(hid)$('plist').innerHTML+=`<p>${hid} joueur${hid>1?'s masqués':' masqué'} : moins de ${S.min} % de chances d'être titulaire.</p>`}
+  return`<div class="pk ${c.in?'in':''} ${o?'off':''}"><button class="go" data-a="${E(c.id)}" ${o?'disabled':''}><span class="big" style="${heat(r?r.v*c.pow:0)}">${r?f1(r.v*c.pow):'–'}<small>${bonus(c)}</small></span><span class="nm"><b>${E(p.n)}${t.c[slot]===c.id?' ✓':''}</b><small>${sp==='X'?POS[c.o]+', ':''}${E(p.club)}, ${RN[c.r]||E(c.r)}${c.gr!=null?', niveau '+E(c.gr):''}</small><small>${why||vs(r.g)+', '+day(r.g)}${r&&rare(r)?', rarement titulaire':''}${p.dispo?', disponible à '+E(p.dispo)+' % (FPL)':''}</small></span>${sea(c)}</button><div class="sts">${det(p,r,c.o).map(([n,x])=>`<span>${n}<b>${x}</b></span>`).join('')}${p.abs||!r?`<span>Titulaire<b>${p.abs?E(p.abs):'–'}</b></span>`:`<label>Titulaire<input inputmode="numeric" class="${S.ov[p.s+'|'+gw]!=null?'m':''}" data-s="${E(p.s)}" value="${r.st==null?'–':r.st+' %'}" aria-label="Chance de titularisation de ${E(p.n)}"></label>`}</div></div>`}).join('')||`<p>Aucune carte à ce poste pour ce championnat${S.is?', une fois les Classic masquées':''}${hid?' au-dessus de ton seuil':''}.</p>`;if(hid)$('plist').innerHTML+=`<p>${hid} joueur${hid>1?'s masqués':' masqué'} : moins de ${S.min} % de chances d'être titulaire${$('cl').value==='premier-league-gb-eng'?'':', ou rarement titulaire quand on ne connaît pas ce chiffre'}.</p>`}
 
 // ---- Galerie
-function galerie(){const l=$('gl').value,s=$('gs').value,r=$('gr').value,p=$('gp').value,q=$('gq').value.trim().toLowerCase(),t=$('gt').value,u=new Set(GW.flatMap(g=>[...used(g).keys()])),R=new Map(D.cards.map(c=>[c,next(by[c.p])])),nx=c=>R.get(c)?.v??0,v=c=>val(c)??-1;
- const a=D.cards.filter(c=>{const j=by[c.p];return(!l||j.lg===l)&&(!s||(s==='in')===!!c.in)&&(!r||c.r===r)&&(!p||j.pos===p)&&(!q||(j.n+' '+j.club).toLowerCase().includes(q))&&(!$('gu').checked||!u.has(c.id))}).sort({p:(x,y)=>v(y)-v(x),p2:(x,y)=>(val(x)??1e9)-(val(y)??1e9),r:(x,y)=>nx(y)-nx(x),r2:(x,y)=>nx(x)-nx(y)}[t]);
+function galerie(){const l=$('gl').value,s=$('gs').value,r=$('gr').value,p=$('gp').value,q=$('gq').value.trim().toLowerCase(),t=$('gt').value,u=new Set(GW.flatMap(g=>[...used(g).keys()])),R=new Map(D.cards.map(c=>[c,next(by[c.p],c.o)])),nx=c=>(R.get(c)?.v??0)*c.pow,v=c=>val(c)??-1;
+ const a=D.cards.filter(c=>{const j=by[c.p];return(!l||j.lg===l)&&(!s||(s==='in')===!!c.in)&&(!r||c.r===r)&&(!p||c.o===p)&&(!q||(j.n+' '+j.club).toLowerCase().includes(q))&&(!$('gu').checked||!u.has(c.id))}).sort({p:(x,y)=>v(y)-v(x),p2:(x,y)=>(val(x)??1e9)-(val(y)??1e9),r:(x,y)=>nx(y)-nx(x),r2:(x,y)=>nx(x)-nx(y)}[t]);
  $('gsum').innerHTML=`<span><b>${a.length}</b> carte${a.length>1?'s':''}</span><span><b>${eur(a.reduce((n,c)=>n+(val(c)||0),0))}</b> au prix plancher</span><span>Prix plancher : la carte équivalente la moins chère en vente. Le prix de vente réel peut être plus bas.</span>`;
- $('glist').innerHTML=a.slice(0,shown).map(c=>{const j=by[c.p],k=R.get(c);return`<li><span class="pr" title="Power ranking" style="${heat(k?.v??0,k?.m)}">${k?f0(k.v):'–'}</span><span class="nm"><b>${E(j.n)}</b><small>${POS[j.pos]}, ${E(j.club)}, ${RN[c.r]||E(c.r)} n° ${E(c.sn)}${u.has(c.id)?', alignée':''}${j.abs?', '+E(j.abs).toLowerCase():''}</small></span>${sea(c)}<span class="n l">${f0(j.l5)}<small>L5</small></span><span class="n l">${f0(j.l15)}<small>L15</small></span><span class="n eur">${eur(val(c))}${c.ask?`<small>en vente ${eur(c.ask)}</small>`:''}</span></li>`}).join('')||'<li class="empty">Aucune carte avec ces filtres.</li>';$('gmore').hidden=a.length<=shown}
+ $('glist').innerHTML=a.slice(0,shown).map(c=>{const j=by[c.p],k=R.get(c);return`<li><span class="pr" title="Score projeté" style="${heat(nx(c))}">${k?f0(nx(c)):'–'}</span><span class="nm"><b>${E(j.n)}</b><small>${POS[c.o]}, ${E(j.club)}, ${RN[c.r]||E(c.r)} n° ${E(c.sn)}${u.has(c.id)?', alignée':''}${j.abs?', '+E(j.abs).toLowerCase():''}</small></span>${sea(c)}<span class="n l">${f0(pf(j,c.o).l5)}<small>L5</small></span><span class="n l">${f0(pf(j,c.o).l15)}<small>L15</small></span><span class="n eur">${eur(val(c))}${c.ask?`<small>en vente ${eur(c.ask)}</small>`:''}</span></li>`}).join('')||'<li class="empty">Aucune carte avec ces filtres.</li>';$('gmore').hidden=a.length<=shown}
 
 // ---- Scouting
 const dm=o=>{const l=o.k.filter(x=>x.dec!=null);return l.length?l.reduce((n,x)=>n+x.dec,0)/l.length:-1};
-function sdata(){const N=+$('sh').value,l=$('sl').value,p=$('sp').value,r=$('sr').value,s=$('ss').value,m=$('sm').value===''?null:+$('sm').value,own=new Set(D.cards.map(c=>c.p)),q=$('sq').value.trim().toLowerCase(),best={},ev=j=>{const k=ahead(j,N).map(g=>rank(j,0,g));return{j,k,v:k.reduce((n,x)=>n+x.v,0)/(k.length||1)}};
- for(const o of own){const x=ev(by[o]),b=x.j.lg+x.j.pos;if(!x.j.abs&&x.k.some(Boolean)&&sure(x.k.find(Boolean)))best[b]=Math.max(best[b]??0,x.v)}
- return D.players.filter(j=>(!l||j.lg===l)&&(!p||j.pos===p)&&(!q||(j.n+' '+j.club).toLowerCase().includes(q))&&!($('so').checked&&own.has(j.s))).map(j=>{const x=ev(j),b=best[j.lg+j.pos];return{...x,mine:own.has(j.s),up:b==null||own.has(j.s)?null:x.v-b,e:j.price?.[r]?.[s]??null}}).filter(x=>(!$('sv').checked||x.e!=null)&&(!$('sb').checked||x.up>0)).filter(x=>x.k.some(Boolean)&&sure(x.k.find(Boolean))&&(m==null||x.e!=null&&x.e<=m)).sort({r:(a,b)=>b.v-a.v,d:(a,b)=>dm(b)-dm(a),q:(a,b)=>(b.e?b.v/Math.max(b.e,.5):-1)-(a.e?a.v/Math.max(a.e,.5):-1),p:(a,b)=>(a.e??1e9)-(b.e??1e9)}[$('st').value])}
-function scouting(){const own=new Set(D.cards.map(c=>c.p)),none=!D.players.some(j=>!own.has(j.s));$('shelp').hidden=!none;$('cmd').textContent=`py sorare_collecte.py ${D.pseudo} --scouting ligue-1-fr,premier-league-gb-eng`;const a=sdata();$('ssum').innerHTML=`<span><b>${a.length}</b> joueur${a.length>1?'s':''}</span><span>Classés sur la moyenne de leurs prochains matchs. En Premier League, la note est un score Sorare attendu s'il est titulaire. Ailleurs, c'est la formule simple : ne compare pas les deux. Le seuil de titularisation porte sur le prochain match. « Ton meilleur » : même poste, même championnat.</span>`;
- $('slist').innerHTML=a.slice(0,shown).map(({j,k,v,e,up,mine})=>`<li><span class="pr" style="${heat(v,k[0]?.m)}">${f0(v)}</span><span class="nm"><b>${E(j.n)}</b><small>${POS[j.pos]}, ${E(j.club)}${mine?', dans ta galerie':''}${j.abs?', '+E(j.abs).toLowerCase():''}</small><small>L5 ${f0(j.l5)}, L15 ${f0(j.l15)}${up>0?`, <span class="up">+${f1(up)} sur ton meilleur</span>`:''}</small></span><span class="gws">${k.map(x=>`<span class="gw" style="${heat(x.v,x.m)}"><b>${f1(x.v)}</b><i>${vs(x.g)}</i>${day(x.g)}<br>Score ${sc(x)}<br>${x.m?`Décisif ${pc(x.dec)}`:`CS ${pc(x.cs)}`}<br>Tit. ${tit(j,x)}</span>`).join('')}</span><span class="n eur">${eur(e)}</span></li>`).join('')||(none?'':'<li class="empty">Aucun joueur avec ces filtres. Essaie un prix plus haut ou un seuil de titularisation plus bas.</li>');$('smore').hidden=a.length<=shown}
-addEventListener('claude:export',e=>e.detail.setRows('#glist',D.cards.map(c=>({Joueur:by[c.p].n,Poste:POS[by[c.p].pos],Club:by[c.p].club,Saison:c.in?'In-season':'Classic',Prix:eur(val(c))}))));
-addEventListener('claude:export',e=>e.detail.setRows('#slist',sdata().map(({j,v,e:p})=>({Joueur:j.n,Poste:POS[j.pos],Club:j.club,Championnat:j.lgn,'Power ranking':f1(v),Prix:eur(p)}))));
-
-// ---- Réglages
-function weights(){$('wa').checked=S.adv;$('msrc').textContent=D.modele?`Le modèle s'appuie aujourd'hui sur ${D.modele.matchs.toLocaleString('fr-FR')} titularisations.`:'Les données chargées ne contiennent pas encore le modèle : la formule simple est utilisée partout.';$('wp').innerHTML=P4.map(p=>`<button data-w="${p}" aria-pressed="${p===wpos}">${PL[p].replace('Défenseurs','Défense')}</button>`).join('');$('ws').innerHTML=CR.map(([k,n])=>`<label class="sl">${n}<output id="o-${k}"></output><input type="range" id="w-${k}" min="0" max="100" step="5" value="${S.w[wpos][k]}"></label>`).join('');shares()}
-function shares(){const w=S.w[wpos],t=CR.reduce((n,[k])=>n+w[k],0);CR.forEach(([k])=>$('o-'+k).textContent=t?Math.round(100*w[k]/t)+' %':'0 %')}
+function sdata(){const N=+$('sh').value,l=$('sl').value,p=$('sp').value,r=$('sr').value,s=$('ss').value,m=$('sm').value===''?null:+$('sm').value,own=new Set(D.cards.map(c=>c.p)),q=$('sq').value.trim().toLowerCase(),best={},ev=(j,o)=>{const k=ahead(j,N).map(g=>rank(j,0,o,g));return{j,o,k,v:k.reduce((n,x)=>n+x.v,0)/(k.length||1)}};
+ for(const c of D.cards){const j=by[c.p];if(!big(j)||j.abs)continue;const x=ev(j,c.o),b=j.lg+c.o;if(x.k[0]&&sure(x.k[0]))best[b]=Math.max(best[b]??0,x.v)}
+ return D.players.filter(j=>(l?j.lg===l:big(j))&&(!q||(j.n+' '+j.club).toLowerCase().includes(q))&&!($('so').checked&&own.has(j.s))).map(j=>{const x=ev(j,s==='in'?j.pos:j.posc),b=best[j.lg+x.o];return{...x,mine:own.has(j.s),up:b==null||own.has(j.s)?null:x.v-b,e:j.price?.[r]?.[s]??null}}).filter(x=>(!p||x.o===p)&&(!$('sv').checked||x.e!=null)&&(!$('sb').checked||x.up>0)&&x.k[0]&&sure(x.k[0])&&(m==null||x.e!=null&&x.e<=m)).sort({r:(a,b)=>b.v-a.v,d:(a,b)=>dm(b)-dm(a),q:(a,b)=>(b.e?b.v/Math.max(b.e,.5):-1)-(a.e?a.v/Math.max(a.e,.5):-1),p:(a,b)=>(a.e??1e9)-(b.e??1e9)}[$('st').value])}
+function scouting(){const own=new Set(D.cards.map(c=>c.p)),none=!D.players.some(j=>!own.has(j.s));$('shelp').hidden=!none;$('cmd').textContent=`py sorare_collecte.py ${D.pseudo} `;const a=sdata();$('ssum').innerHTML=`<span><b>${a.length}</b> joueur${a.length>1?'s':''}</span><span>Classés sur le score projeté brut moyen de leurs prochains matchs, sans bonus de carte. « Ton meilleur » : même poste, même championnat.</span>`;
+ $('slist').innerHTML=a.slice(0,shown).map(({j,o,k,v,e,up,mine})=>`<li><span class="pr" style="${heat(v)}">${f0(v)}</span><span class="nm"><b>${E(j.n)}</b><small>${POS[o]}, ${E(j.club)}${mine?', dans ta galerie':''}${j.abs?', '+E(j.abs).toLowerCase():''}</small><small>L5 ${f0(pf(j,o).l5)}, L15 ${f0(pf(j,o).l15)}${up>0?`, <span class="up">+${f1(up)} sur ton meilleur</span>`:''}</small></span><span class="gws">${k.map(x=>`<span class="gw" style="${heat(x.v)}"><b>${f1(x.v)}</b><i>${vs(x.g)}</i>${day(x.g)}<br>Score ${sc(x)}<br>${o==='Goalkeeper'?`CS ${pc(x.cs)}`:`Décisif ${pc(x.dec)}`}<br>Tit. ${pc(x.st)}</span>`).join('')}</span><span class="n eur">${eur(e)}</span></li>`).join('')||(none?'':'<li class="empty">Aucun joueur avec ces filtres. Essaie un prix plus haut ou un seuil de titularisation plus bas.</li>');$('smore').hidden=a.length<=shown}
+addEventListener('claude:export',e=>e.detail.setRows('#glist',D.cards.map(c=>({Joueur:by[c.p].n,Poste:POS[c.o],Club:by[c.p].club,Saison:c.in?'In-season':'Classic',Prix:eur(val(c))}))));
+addEventListener('claude:export',e=>e.detail.setRows('#slist',sdata().map(({j,o,v,e:p})=>({Joueur:j.n,Poste:POS[o],Club:j.club,Championnat:lname(j),'Score projeté brut':f1(v),Prix:eur(p)}))));
 
 // ---- Version en ligne : le fichier est posé à côté de la page par GitHub
 let net=false;
@@ -305,18 +306,14 @@ $('pi').onchange=e=>{S.is=e.target.checked;save();picker();compos()};$('ps').onc
 for(const d of document.querySelectorAll('dialog'))d.addEventListener('click',e=>{if(e.target===d||e.target.closest('[data-close]'))d.close()});
 $('auto').onclick=()=>compos(auto()?'':'Impossible de compléter l’équipe : il manque un joueur disponible à un poste avec au moins '+S.min+' % de chances d’être titulaire'+(S.is?', hors Classic.':'.'));
 $('clear').onclick=()=>{S.teams[key()]=NO();save();compos()};
-$('set').onclick=()=>{weights();$('cfg').showModal()};
-$('wp').onclick=e=>{const b=e.target.closest('[data-w]');if(b){wpos=b.dataset.w;weights()}};
-$('ws').oninput=e=>{S.w[wpos][e.target.id.slice(2)]=+e.target.value;save();shares();V[tab]()};
-$('wa').onchange=e=>{S.adv=e.target.checked;save();V[tab]()};
-$('wd').onclick=()=>{S.w=DW();save();weights();V[tab]()};
+$('set').onclick=()=>{$('msrc').textContent=D.modele?`Le modèle s'appuie aujourd'hui sur ${D.modele.matchs.toLocaleString('fr-FR')} titularisations.`:'';$('cfg').showModal()};
 $('cp').onclick=async()=>{try{await navigator.clipboard.writeText($('cmd').textContent);$('cp').textContent='Copié'}catch{getSelection().selectAllChildren($('cmd'));$('cp').textContent='Sélectionné : copie avec Ctrl+C'}};
 $('smore').onclick=()=>{shown+=60;scouting()};$('gmore').onclick=()=>{shown+=60;galerie()};
 document.addEventListener('visibilitychange',async()=>{if(!net||document.hidden||$('maj').disabled||Date.now()-new Date(D.genere)<216e5)return;const d=await remote();if(d&&d.genere!==D.genere){load(d);if(!document.querySelector('dialog[open]'))show()}});
 $('imp').onclick=()=>$('file').click();
 $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const d=check(JSON.parse(await f.text())),was=D.demo;load(d);if(was)S.ov={};save();const ok=LS.set('mgw-data',d);show();if(!ok)$('src').textContent+=' Trop volumineux pour être gardé ici : à réimporter à la prochaine visite.'}catch{$('src').textContent='Ce fichier n’est pas lisible. Choisis le sorare-data.json créé par le script.'}};
 $('reset').onclick=()=>{LS.del('mgw-data');S=S0();save();load(demo());$('cl').value='ligue-1-fr';auto();$('cfg').close();show()};
-async function boot(h){const s=LS.get('mgw-etat')||h?.S;if(s?.teams){if(s.wv!==3)delete s.w;for(const k in S)if(k!=='wv'&&s[k]!=null)S[k]=s[k]}let d=await remote();net=!!d;if(!d)try{d=check(LS.get('mgw-data'))}catch{}
+async function boot(h){const s=LS.get('mgw-etat')||h?.S;if(s?.teams){for(const k in S)if(k!=='wv'&&s[k]!=null)S[k]=s[k]}let d=await remote();net=!!d;if(!d)try{d=check(LS.get('mgw-data'))}catch{}
  load(d||demo());$('imp').hidden=net;$('maj').hidden=!(net&&/^[\w.-]+\/[\w.-]+$/.test(D.depot||''));for(const[i,v]of Object.entries(h?.f||{}))if($(i))$(i).type==='checkbox'?$(i).checked=v:$(i).value=v;team=h?.team||0;if(D.demo&&!Object.keys(S.teams).length){$('cl').value='ligue-1-fr';auto()}show()}
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({S,team,f:Object.fromEntries([...document.querySelectorAll('.f [id]')].map(e=>[e.id,e.type==='checkbox'?e.checked:e.value]))}));
 hot?.ready?hot.ready(boot):boot(hot?.data);
