@@ -3,7 +3,7 @@ import base64
 U="https://martinobrie.github.io/sorare-power-ranking/"
 with P() as p:
     b=p.webkit.launch();c=b.new_context(**{**p.devices['iPhone 15'],'locale':'fr-FR','timezone_id':'Europe/Paris','device_scale_factor':1.5});g=c.new_page();er=[];g.on('pageerror',lambda e:er.append(str(e)));ko=[];g.on('requestfailed',lambda r:ko.append(r.url[-60:]))
-    def shot(n):b=g.screenshot(type='jpeg',quality=60);print(f'IMG {n} '+base64.b64encode(b).decode())
+    def shot(n):b=g.screenshot(type='jpeg',quality=60);t=base64.b64encode(b).decode();[print(f'IMG {n} '+t[i:i+4000]) for i in range(0,len(t),4000)]
     g.goto(U);g.wait_for_selector('.tile',timeout=60000);g.wait_for_timeout(5000);shot('w1')
     print('RES',g.inner_text('#gsum').replace('\n',' '),'images',g.evaluate("[...document.images].filter(i=>i.complete&&i.naturalWidth).length"),'/',g.evaluate("document.images.length"),'police',g.evaluate("document.fonts.check('20px \"Sofia Sans Condensed\"')"))
     g.locator('.tile').first.tap();g.wait_for_timeout(3000);shot('w2');g.locator('#fc [data-close]').tap()
