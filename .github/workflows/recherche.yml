@@ -10,20 +10,24 @@ concurrency:
 jobs:
   essai:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
+    env:
+      SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
         with:
           path: cache
-          key: donnees-histo2
-      - run: git clone -q --depth 1 https://github.com/olbauday/FPL-Core-Insights fplci
-      - run: pip install -q numpy pandas scipy scikit-learn
+          key: banc4-${{ github.run_id }}
+          restore-keys: |
+            banc4-
+            modele-
+      - run: git clone -q --depth 1 https://github.com/olbauday/FPL-Core-Insights fplci && pip install -q numpy pandas scipy
       - name: Collecte
-        env:
-          SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
-        run: python3 -u recherche/collecte.py
+        run: |
+          mkdir -p site
+          python3 -u sorare_collecte.py --pseudos pseudos.txt --sortie site/sorare-data.json
+          python3 -u -m modele.applique site/sorare-data.json
+          ls -la site cache
       - name: Essai
-        env:
-          SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
         run: python3 -u recherche/essai.py

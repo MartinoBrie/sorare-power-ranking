@@ -1,24 +1,17 @@
-import os, sys, json, collections as C; sys.path.insert(0, ".")
-import sorare_collecte as S
-api = S.Api(os.environ["SORARE_API_KEY"])
-Q = """query($slug:String!,$after:String){user(slug:$slug){cards(first:50,after:$after,sport:FOOTBALL,rarities:[limited,rare]){pageInfo{hasNextPage endCursor} nodes{
- slug inSeasonEligible seasonYear power grade xp anyPositions rarityTyped powerBreakdown{season xp scarcity collection} l5:averageScore(type:LAST_FIVE_SO5_AVERAGE_SCORE) l15:averageScore(type:LAST_FIFTEEN_SO5_AVERAGE_SCORE)
- anyPlayer{slug displayName anyPositions ... on Player{position cardPositions}}}}}}"""
-K = S.pages(lambda c: api(Q, slug="martinobrie", after=c)["user"]["cards"])
-for k in K:
-    if "nunes" in k["slug"] and "matheus" in k["slug"]: print("NUNES", json.dumps(k))
-print("cartes", len(K), "positions par carte", C.Counter(len(k["anyPositions"]) for k in K))
-dif = [k for k in K if k["anyPositions"][0] != k["anyPlayer"]["position"]]
-print("position carte != joueur", len(dif), "dont in-season", sum(k["inSeasonEligible"] for k in dif))
-for k in dif[:14]: print("  ", k["slug"], k["inSeasonEligible"], k["anyPositions"], "joueur", k["anyPlayer"]["position"], k["anyPlayer"]["cardPositions"], k["anyPlayer"]["anyPositions"], k["l5"])
-print("in-season : carte = 1re cardPositions", C.Counter(k["anyPositions"][0] == (k["anyPlayer"]["cardPositions"] or [None])[0] for k in K if k["inSeasonEligible"]))
-print("puissance", C.Counter((k["inSeasonEligible"], k["grade"], k["power"], tuple((k["powerBreakdown"] or {}).items()), k["rarityTyped"]) for k in K).most_common(22))
-P = """query($s:String!,$p:Position){anyPlayer(slug:$s){... on Player{slug position cardPositions a:averageScore(type:LAST_FIVE_SO5_AVERAGE_SCORE,position:$p) b:averageScore(type:LAST_FIFTEEN_SO5_AVERAGE_SCORE,position:$p)
- d5:averageScore(type:LAST_FIVE_AVERAGE_DECISIVE_SCORE,position:$p) d15:averageScore(type:LAST_FIFTEEN_AVERAGE_DECISIVE_SCORE,position:$p) a5:averageScore(type:LAST_FIVE_AVERAGE_ALL_AROUND_SCORE,position:$p) a15:averageScore(type:LAST_FIFTEEN_AVERAGE_ALL_AROUND_SCORE,position:$p)
- playerGameScores(last:15,position:$p){... on PlayerGameScore{score allAroundScore positionTyped decisiveScore{totalScore} anyGame{date} anyPlayerGameStats{... on PlayerGameStats{minsPlayed gameStarted}}}}
- cl:lowestPriceAnyCard(rarity:limited,inSeason:false){slug anyPositions} si:lowestPriceAnyCard(rarity:limited,inSeason:true){slug anyPositions}}}}"""
-nu = next((k["anyPlayer"]["slug"] for k in K if "matheus" in k["slug"] and "nunes" in k["slug"]), "matheus-luiz-nunes")
-for sl in (nu, "florian-wirtz"):
-    for po in (None, "Defender", "Midfielder"):
-        r = api(P, s=sl, p=po)["anyPlayer"]; g = sorted([x for x in r.pop("playerGameScores") if x], key=lambda x: x["anyGame"]["date"], reverse=True)
-        print(sl, po, json.dumps(r)); print("    ", [(x["anyGame"]["date"][5:10], x["score"], x["allAroundScore"], (x["decisiveScore"] or {}).get("totalScore"), x["positionTyped"][:3], (x["anyPlayerGameStats"] or {}).get("minsPlayed")) for x in g[:8]])
+import sys, warnings; warnings.filterwarnings("ignore"); sys.path.insert(0, ".")
+from modele.modele import *
+from modele import titulaire as T
+d, r, M = (pd.read_pickle("cache/%s.pkl" % n) for n in "drm")
+ex = T.exemples(d, r, M).sort_values("date").reset_index(drop=True); ex["mois"] = ex.date.dt.strftime("%Y-%m"); R = []
+for m in sorted(ex.mois.unique()):
+    a, b = ex[ex.mois < m], ex[ex.mois == m]
+    if len(a) > 1500: w = T.apprendre(T.variables_t(a[T.NOMS[:5]], a.chance), a.y.values); R.append(b.assign(p=T.predire(T.variables_t(b[T.NOMS[:5]], b.chance), w)))
+R = pd.concat(R); br = lambda p: ((p - R.y) ** 2).mean()
+print("TITULAIRES", len(R), "Brier modèle", br(R.p).round(4), "| 10 derniers", br(R.dix).round(4), "| 10 derniers x dispo", br(R.dix * R.chance / 100).round(4), "| constante", br(R.y.mean()).round(4))
+for n, p in (("modèle", R.p), ("10 derniers", R.dix)): print(n, "au seuil 60 % : titulaires parmi affichés", R.y[p >= .6].mean().round(3), "| titulaires gardés", (p[R.y == 1] >= .6).mean().round(3))
+print(R.groupby(pd.cut(R.p, np.linspace(0, 1, 11))).agg(n=("y", "size"), prevu=("p", "mean"), reel=("y", "mean")).round(3).to_string())
+V = variables(d, ajuste=True); V = V[V.prim & V.comp.isin(GRANDS) & (V.gameStarted == 1) & (V.date > "2025-08-01") & V.lf.notna()].sort_values("date").copy(); V["mois"] = V.date.dt.strftime("%Y-%m")
+MO = [x for x in sorted(V.mois.unique()) if x >= "2026-03"]; k = pd.concat([mecanique(V[V.mois < x], V[V.mois == x], **CFG) for x in MO]); c = lambda t, a: round(np.corrcoef(t[a], t.score)[0, 1], 3)
+print("SCORES par championnat"); print(pd.DataFrame({l: {"n": len(t), "modèle": c(t, "pred"), "projection Sorare": c(t[t.proj > 0], "proj"), "L15": c(t, "f_l15"), "prévu": t.pred.mean(), "réel": t.score.mean(), "MAE": (t.pred - t.score).abs().mean()} for l, t in [*k.groupby("comp"), ("tout", k)]}).T.round(3).to_string())
+u = k[k.comp == GRANDS[0]]; s = V[V.comp == GRANDS[0]]; z = pd.concat([mecanique(s[s.mois < x], s[s.mois == x], **CFG) for x in MO]); print("PL : appris sur 4 championnats", c(u, "pred"), "| PL seule", c(z, "pred"))
+f = k[k.pos != "Goalkeeper"]; print(f.assign(y=f.pos_dec > 0).groupby(pd.cut(f.pdec, [0, .1, .2, .3, .4, .5, 1])).agg(n=("y", "size"), prevu=("pdec", "mean"), reel=("y", "mean")).round(3).to_string())
