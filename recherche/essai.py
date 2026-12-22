@@ -1,8 +1,8 @@
 import json, os, collections as C, pandas as pd
-h = json.load(open("cache/histo.json"))
+h = json.load(open("cache/histo2.json"))
 L = []
 for p in h:
-    for s in p["playerGameScores"]:
+    for s in p["scores"]:
         if not s or not s.get("footballGame"): continue
         g, st = s["footballGame"], s["anyPlayerGameStats"] or {}
         dom = (st.get("anyTeam") or {}).get("slug") == (g["homeTeam"] or {}).get("slug")
@@ -22,9 +22,7 @@ print(q.isna().mean().round(2).to_dict())
 t = q[q.gameStarted == 1]
 print(t.groupby("pos")[["score", "aa", "dec", "goals", "goalAssist", "minsPlayed", "bigChanceCreated", "totalScoringAtt"]].mean().round(2))
 print(t.assign(m=t.date.str[:7]).groupby("m").agg(n=("score", "size"), cotes=("cs_odds", lambda x: x.notna().mean()), proj=("proj", lambda x: (x > 0).mean()), ver=("ver", "max")).round(2))
-for f in ("e0_2627.csv", "a_venir.csv"):
-    if os.path.exists("cache/" + f):
-        x = pd.read_csv("cache/" + f, encoding="latin-1"); print(f, x.shape, list(x.columns)); print(x[x.columns[:8]].tail(3).to_string())
-        if f == "a_venir.csv": print(x.iloc[:, 0].value_counts().to_dict())
-if os.path.exists("cache/fpl.json"):
-    f = json.load(open("cache/fpl.json")); e = f["elements"]; print("FPL", len(e), sorted(e[0].keys()))
+print("optaId", [(p["slug"], p["optaId"]) for p in h[:6]], sum(bool(p["optaId"]) for p in h))
+print("statut", d.get("scoreStatus"))
+for f in ("e0_2627.csv", "e0_2526.csv"):
+    x = pd.read_csv("cache/" + f, encoding="utf-8-sig"); print(f, len(x), "HxG" in x)
