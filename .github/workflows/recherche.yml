@@ -4,13 +4,30 @@ on:
     branches: [recherche]
 permissions:
   contents: read
+concurrency:
+  group: recherche
+  cancel-in-progress: true
 jobs:
   essai:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 60
     env:
       SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: cache
+          key: banc4-${{ github.run_id }}
+          restore-keys: |
+            banc4-
+            modele-
+      - run: git clone -q --depth 1 https://github.com/olbauday/FPL-Core-Insights fplci && pip install -q numpy pandas scipy
+      - name: Collecte
+        run: |
+          mkdir -p site
+          python3 -u sorare_collecte.py --pseudos pseudos.txt --sortie site/sorare-data.json
+          python3 -u -m modele.applique site/sorare-data.json
+          ls -la site cache
       - name: Essai
-        run: python3 -u recherche/sonde.py
+        run: python3 -u recherche/essai.py
