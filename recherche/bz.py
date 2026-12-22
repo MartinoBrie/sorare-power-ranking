@@ -24,7 +24,7 @@ for l in C:
         E=api("/events/",league_id=l["id"],status="finished",date_from=a,date_to=b,limit=200);R=E["results"]
         n=g=xg=xa=sh=shx=0;kp=kpx=0
         for e in R[::max(1,len(R)//5)][:5]:
-            r=api(f"/events/{e['id']}/player-stats/",limit=200)
+            r=api(f"/events/{e['id']}/player-stats/")
             if not top:
                 top=1;print("RES E",json.dumps(e,ensure_ascii=False)[:700]);print("RES type",type(r).__name__,list(r)[:8] if isinstance(r,dict) else "")
             P=r if isinstance(r,list) else r.get("results") or r.get("players") or sum([v for v in r.values() if isinstance(v,list)],[])
