@@ -27,7 +27,7 @@ jobs:
           SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
         run: |
           mkdir site
-          cp index.html site/
+          cp index.html statique/* site/
           python3 -u sorare_collecte.py --pseudos pseudos.txt --sortie site/sorare-data.json
       - uses: actions/cache@v4
         with:
@@ -43,6 +43,7 @@ jobs:
           pip install -q numpy pandas scipy
           git clone -q --depth 1 https://github.com/olbauday/FPL-Core-Insights fplci
           python3 -u -m modele.applique site/sorare-data.json
+          rm -f cache/histo.json cache/histo_liste.json cache/liste.json cache/*.pkl
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

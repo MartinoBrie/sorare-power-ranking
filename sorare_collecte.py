@@ -22,7 +22,7 @@ query Cartes($slug: String!, $after: String, $rarities: [Rarity!]) {
     cards(first: 50, after: $after, sport: FOOTBALL, rarities: $rarities) {
       pageInfo { hasNextPage endCursor }
       nodes {
-        slug rarityTyped inSeasonEligible seasonYear serialNumber power grade
+        slug rarityTyped inSeasonEligible seasonYear serialNumber power grade pictureUrl
         anyPositions
         anyPlayer { slug }
         liveSingleSaleOffer { receiverSide { amounts { eurCents } } }
@@ -30,6 +30,8 @@ query Cartes($slug: String!, $after: String, $rarities: [Rarity!]) {
     }
   }
 }"""
+
+TOUTES = ["common", "limited", "rare", "super_rare", "unique", "custom_series"]   # la galerie montre toutes les cartes
 
 QUI = """
 query Qui($slug: String!) { user(slug: $slug) { slug nickname } }"""
@@ -50,7 +52,7 @@ JOUEURS = """
 query Joueurs($slugs: [String!]) {
   players(slugs: $slugs) {
     ... on Player {
-      slug displayName position cardPositions
+      slug displayName position cardPositions avatarPictureUrl
       activeClub { slug name shortName domesticLeague { slug displayName } }
       l5: averageScore(type: LAST_FIVE_SO5_AVERAGE_SCORE)
       l10: averageScore(type: LAST_TEN_PLAYED_SO5_AVERAGE_SCORE)
@@ -196,6 +198,11 @@ def prix(offre):
         return None
 
 
+def image(u, prefixe):
+    """Garde seulement la partie utile de l'adresse d'une image (le début est toujours le même)."""
+    return u[len(prefixe):] if u and u.startswith(prefixe) else None
+
+
 def pct(o):
     v = (o or {}).get("starterOddsBasisPoints")
     return None if v is None else round(v / 100)
@@ -244,7 +251,7 @@ def joueur(j, raretes):
             "club": club.get("shortName") or club.get("name") or "Sans club",
             "lg": ligue.get("slug") or "autre", "lgn": ligue.get("displayName") or "Autre",
             "l5": j.get("l5"), "l10": j.get("l10"), "l15": j.get("l15"), "proj": j.get("nextClassicFixtureProjectedScore"),
-            "abs": absence, "src": source, "start": None, "games": matchs,
+            "im": image(j.get("avatarPictureUrl"), "https://assets.sorare.com/playerpicture/"), "abs": absence, "src": source, "start": None, "games": matchs,
             "price": {r: {k: prix((j.get("%s_%s" % (r, k)) or {}).get("liveSingleSaleOffer"))
                           for k in ("in", "cl")} for r in raretes}}
 
@@ -329,7 +336,7 @@ def main():
         if not qui or qui in [g["pseudo"] for g in galeries]:
             continue
         print("Galerie de %s…" % qui)
-        cartes = pages(lambda c: api(CARTES, slug=qui, after=c, rarities=raretes)["user"]["cards"])
+        cartes = pages(lambda c: api(CARTES, slug=qui, after=c, rarities=TOUTES)["user"]["cards"])
         print("  %d cartes" % len(cartes))
         galeries.append({"pseudo": qui, "cartes": cartes})
     if not galeries:
@@ -354,13 +361,19 @@ def main():
     bruts = par_lots(api, req_joueurs(raretes), slugs, 20 if cle else 2, "Joueurs")
     joueurs = [joueur(j, raretes) for j in bruts]
 
+    # joueurs possédés seulement en Common et hors des championnats suivis : pas besoin de leurs matchs
+    utiles = cibles | {c["anyPlayer"]["slug"] for c in cartes if c["rarityTyped"] != "common"}
+    for j in joueurs:
+        if j["s"] not in utiles:
+            j["games"] = []
+
     if not joueurs:
         raise SystemExit("Aucun joueur reçu : rien n'est enregistré.")
     for g in galeries:
         g["cards"] = [{"id": c["slug"], "p": c["anyPlayer"]["slug"], "r": c["rarityTyped"],
                        "in": c["inSeasonEligible"], "yr": c["seasonYear"], "sn": c["serialNumber"],
                        "pow": float(c["power"] or 1), "gr": c["grade"], "pos": c["anyPositions"],
-                       "ask": prix(c["liveSingleSaleOffer"])} for c in g.pop("cartes")]
+                       "ask": prix(c["liveSingleSaleOffer"]), "im": image(c.get("pictureUrl"), "https://assets.sorare.com/")} for c in g.pop("cartes")]
     sortie = {"v": 1, "genere": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
               "depot": os.environ.get("GITHUB_REPOSITORY"), "raretes": raretes,
               "pseudo": galeries[0]["pseudo"], "cards": galeries[0]["cards"],

@@ -41,7 +41,7 @@ def main(chemin):
         if p["lg"] in GRANDS:
             voulus |= {(p["s"], p["pos"]), (p["s"], p["posc"])}; longs.add((p["s"], p["pos"]))
     for c in (c for g in gal for c in g["cards"]):
-        if c["p"] in lg and c["pos"]:
+        if c["p"] in lg and c["pos"] and (c["r"] != "common" or lg[c["p"]] in GRANDS):
             voulus.add((c["p"], c["pos"][0]))
             if lg[c["p"]] in GRANDS: longs.add((c["p"], c["pos"][0]))
     voulus = {v for v in voulus if v[1] in POS}; H = charger(voulus, {v for v in longs if v[1] in POS})
@@ -90,11 +90,13 @@ def main(chemin):
     G = {k: t for k, t in d.groupby("j", sort=False)}
     for q in J: q["pf"] = {po: bilan(G["%s|%s" % (q["s"], po)]) for po in par.get(q["s"], []) if "%s|%s" % (q["s"], po) in G}
     # --- titularisations : Premier League seulement
-    ex = T.exemples(d, r, M0); b = T.apprendre(T.variables_t(ex[T.NOMS[:5]], ex.chance), ex.y.values); live = fpl_direct(); n = 0
+    ex = T.exemples(d, r, M0); b = T.apprendre(T.variables_t(ex[T.NOMS[:5]], ex.chance), ex.y.values); live = fpl_direct(); n = off = 0
     print("  titularisations : %d exemples" % len(ex), dict(zip(["base"] + T.NOMS, b.round(2))))
     for q in J:
         q["start"], q["src"] = None, None
-        for g in q["games"]: g.pop("start", None)
+        for g in q["games"]:   # pourcentage officiel de Sorare, prioritaire dès que l'API le donne (vide depuis le 14/09/2026)
+            if g.get("start") is None: g.pop("start", None)
+            else: off += 1
         if q["lg"] != PL or q["s"] not in code.index or code[q["s"]] not in live.index: continue
         v = live.loc[code[q["s"]]]; t = G.get("%s|%s" % (q["s"], q["pos"])); s_ = T.etat(t) if t is not None else None
         if s_ is None: continue
@@ -106,7 +108,7 @@ def main(chemin):
             for c in ("csOddsMe", "csOddsOpp", "ts", "os", "cp"): g.pop(c, None)
     site["modele"] = {"matchs": int(len(A)), "date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     json.dump(site, open(chemin, "w", encoding="utf8"), ensure_ascii=False)
-    print("  prévisions :", len(e), "| moyenne", e.mean().round(1), "|", pd.Series([s for *_, s in ou]).value_counts().to_dict(), "| titularisations connues :", n)
+    print("  prévisions :", len(e), "| moyenne", e.mean().round(1), "|", pd.Series([s for *_, s in ou]).value_counts().to_dict(), "| titularisations connues :", n, "| dont données par Sorare, par match :", off)
     P["ligue"] = [lg[z.slug] for z in L]; P["src"] = [s for *_, s in ou]; P = P.drop_duplicates("slug" if "slug" in P else "nom")
     print(P[P.ligue.isin(GRANDS)].groupby("ligue").apply(lambda t: t.nlargest(6, "pred"))[["nom", "pos", "lf", "la", "eaa", "pdec", "pred", "f_n"]].round(2).to_string())
     c = pd.DataFrame([(q["l5"], q["pf"][q["pos"]].get("l5"), q["l15"], q["pf"][q["pos"]].get("l15"), q["pf"][q["pos"]]["s10"]) for q in J if q["pf"].get(q["pos"], {}).get("l5") is not None and q["l5"] is not None], columns=["a", "b", "c", "d", "s"]).astype(float); c = c[c.s >= .9]
