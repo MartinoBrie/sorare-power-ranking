@@ -68,7 +68,7 @@ for x in mois:
     Xtr, Xte = feats(tr), feats(te); o["ridge"] = RidgeCV(np.logspace(0, 4, 15)).fit((Xtr - Xtr.mean()) / Xtr.std(), tr.score).predict((Xte - Xtr.mean()) / Xtr.std())
     o["boost"] = HistGradientBoostingRegressor(max_depth=3, learning_rate=.03, max_iter=150, min_samples_leaf=60, l2_regularization=10).fit(Xtr, tr.score).predict(Xte)
     R.append(o)
-R = pd.concat(R); print("\nTEST", len(R), "titularisations,", R.sem.nunique(), "journées", mois[0], "->", mois[-1])
+R = pd.concat(R); print("\nTEST", len(R), "titularisations,", R["sem"].nunique(), "journées", mois[0], "->", mois[-1])
 R["melange"] = (R.meca + R.ridge) / 2
 def bilan(R, noms):
     L = {}
@@ -85,7 +85,7 @@ print(bilan(R, N).to_string()); print("MAE d'une constante", np.abs(R.score - R.
 for q in PO: print(q); print(bilan(R[R.pos == q], ["actuel", "f_l15", "proj", "meca", "ridge", "melange"]).to_string())
 for n in ("actuel", "proj", "f_l15"):
     D = []
-    ss = R.sem.unique(); rng = np.random.default_rng(0); G = {s: t for s, t in R.groupby("sem")}
+    ss = R["sem"].unique(); rng = np.random.default_rng(0); G = {s: t for s, t in R.groupby("sem")}
     f = lambda c, t: np.corrcoef(t[c], t.score)[0, 1]
     for _ in range(300):
         t = pd.concat([G[s] for s in rng.choice(ss, len(ss))]); D.append(f("meca", t) - f(n, t))
