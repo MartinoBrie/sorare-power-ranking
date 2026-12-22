@@ -15,4 +15,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Essai
-        run: pip install -q playwright==1.49.0 2>/dev/null; HOME=/root python3 -u recherche/ecran.py
+        run: pip install -q --break-system-packages playwright==1.49.0; HOME=/root python3 -u recherche/ecran.py 2>&1
