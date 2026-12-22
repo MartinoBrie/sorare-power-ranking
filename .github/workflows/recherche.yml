@@ -10,24 +10,9 @@ concurrency:
 jobs:
   essai:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-    env:
-      SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache@v4
-        with:
-          path: cache
-          key: banc4-${{ github.run_id }}
-          restore-keys: |
-            banc4-
-            modele-
-      - run: git clone -q --depth 1 https://github.com/olbauday/FPL-Core-Insights fplci && pip install -q numpy pandas scipy
-      - name: Collecte
-        run: |
-          mkdir -p site
-          python3 -u sorare_collecte.py --pseudos pseudos.txt --sortie site/sorare-data.json
-          python3 -u -m modele.applique site/sorare-data.json
-          ls -la site cache
+      - run: pip install -q --break-system-packages playwright && python3 -m playwright install --with-deps webkit > /dev/null 2>&1
       - name: Essai
-        run: python3 -u recherche/essai.py
+        run: python3 -u recherche/ecran.py
