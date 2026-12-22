@@ -16,7 +16,7 @@ concurrency:
 jobs:
   maj:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     environment:
       name: github-pages
       url: ${{ steps.deploiement.outputs.page_url }}
@@ -29,16 +29,14 @@ jobs:
           mkdir site
           cp index.html site/
           python3 -u sorare_collecte.py --pseudos pseudos.txt --sortie site/sorare-data.json
-      - name: Retrouver l'historique du modèle
-        id: jour
-        run: echo "d=$(date -u +%F)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
           path: cache
-          key: modele-${{ steps.jour.outputs.d }}
-          restore-keys: modele-
-      - name: Modèle Premier League
-        continue-on-error: true
+          key: modele2-${{ github.run_id }}
+          restore-keys: |
+            modele2-
+            modele-
+      - name: Score projeté et titularisations
         env:
           SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
         run: |

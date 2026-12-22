@@ -4,6 +4,7 @@ from scipy.stats import poisson
 from scipy.optimize import minimize
 K = np.arange(9)
 MOY = 1.39
+GRANDS = ["premier-league-gb-eng", "laliga-es", "bundesliga-de", "ligue-1-fr"]
 _c = {}
 def lambdas(w, n, l, cs, csa, marge=1.1):
     """Cotes 1N2 + clean sheet -> buts attendus pour / contre (Poisson, marge retirée)."""
@@ -20,8 +21,8 @@ def lambdas(w, n, l, cs, csa, marge=1.1):
 
 def preparer(d, p, r):
     d = d.copy(); d["jour"] = d.date.dt.date
-    x = p.merge(r[["j", "player_code"]], on="player_code")[["j", "jour", "xg", "xa", "touches_opposition_box", "chances_created", "assists", "prix", "pen", "cpa"]].drop_duplicates(["j", "jour"])
-    d = d.merge(x, on=["j", "jour"], how="left")
+    x = p.merge(r[["slug", "player_code"]], on="player_code")[["slug", "jour", "xg", "xa", "touches_opposition_box", "chances_created", "assists", "prix", "pen", "cpa"]].drop_duplicates(["slug", "jour"])
+    d = d.merge(x, on=["slug", "jour"], how="left")
     d.loc[d.comp != "premier-league-gb-eng", ["xg", "xa"]] = np.nan
     ok = d.w.notna() & d.cs.notna() & d.csa.notna()
     u = d[ok].drop_duplicates(["gid", "eq"])
@@ -29,7 +30,7 @@ def preparer(d, p, r):
     v = [L.get((g, e), (np.nan, np.nan)) for g, e in zip(d["gid"], d["eq"])]
     d["lf"], d["la"] = [a for a, _ in v], [b for _, b in v]
     # xG / xA approchés depuis les statistiques Sorare, pour les matchs sans donnée xG
-    j = d.xg.notna() & (d.minsPlayed > 0)
+    j = d.xg.notna() & (d.minsPlayed > 0) & d.prim
     d["npg"] = d.goals
     d["bco"] = d.bigChanceMissed + np.minimum(d.goals, 1)
     A = lambda t: np.column_stack([t.totalScoringAtt, t.ontargetScoringAtt, t.bigChanceMissed, t.penaltyTaken, t.goals])
@@ -49,7 +50,7 @@ def variables(d, hl=dict(xg=20, xa=20, aa=12), poids_autre=.6, ajuste=False):
     for j, t in d.groupby("j", sort=False):
         t = t.sort_values("date"); idx = t.index.values
         mins, start = t.minsPlayed.values, t.gameStarted.values
-        ctx = np.nan_to_num(t.lf.values / MOY, nan=1.0); w0 = np.where(t.comp.values == "premier-league-gb-eng", 1, np.where(t.comp.values == "friendlies", 0, poids_autre))
+        ctx = np.nan_to_num(t.lf.values / MOY, nan=1.0); w0 = np.where(np.isin(t.comp.values, GRANDS), 1, np.where(t.comp.values == "friendlies", 0, poids_autre))
         xg = np.where(t.xg.isna(), t.xgs, t.xg); xa = np.where(t.xa.isna(), t.xas, t.xa)
         bc = BCTX.get(t.pos.iloc[-1], (0, 0))
         aaj = t.aa.values - ajuste * (bc[0] * (np.nan_to_num(t.lf.values, nan=MOY) - MOY) + bc[1] * (np.nan_to_num(t.la.values, nan=MOY) - MOY))
