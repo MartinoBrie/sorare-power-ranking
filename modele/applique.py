@@ -41,7 +41,7 @@ def main(chemin):
         if p["lg"] in GRANDS:
             voulus |= {(p["s"], p["pos"]), (p["s"], p["posc"])}; longs.add((p["s"], p["pos"]))
     for c in (c for g in gal for c in g["cards"]):
-        if c["p"] in lg and c["pos"]:
+        if c["p"] in lg and c["pos"] and (c["r"] != "common" or lg[c["p"]] in GRANDS):
             voulus.add((c["p"], c["pos"][0]))
             if lg[c["p"]] in GRANDS: longs.add((c["p"], c["pos"][0]))
     voulus = {v for v in voulus if v[1] in POS}; H = charger(voulus, {v for v in longs if v[1] in POS})
