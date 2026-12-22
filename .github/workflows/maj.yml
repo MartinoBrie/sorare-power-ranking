@@ -27,7 +27,7 @@ jobs:
           SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
         run: |
           mkdir site
-          cp index.html site/
+          cp index.html statique/* site/
           python3 -u sorare_collecte.py --pseudos pseudos.txt --sortie site/sorare-data.json
       - uses: actions/cache@v4
         with:
