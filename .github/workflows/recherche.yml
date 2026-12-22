@@ -15,4 +15,19 @@ jobs:
       SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
     steps:
       - uses: actions/checkout@v4
-      - run: docker run --rm -v "$PWD:/w" -w /w mcr.microsoft.com/playwright/python:v1.49.0-noble bash -c "pip install -q --break-system-packages playwright==1.49.0 && HOME=/root python3 -u recherche/ecran.py"
+      - uses: actions/cache@v4
+        with:
+          path: cache
+          key: banc4-${{ github.run_id }}
+          restore-keys: |
+            banc4-
+            modele-
+      - run: git clone -q --depth 1 https://github.com/olbauday/FPL-Core-Insights fplci && pip install -q numpy pandas scipy
+      - name: Collecte
+        run: |
+          mkdir -p site
+          python3 -u sorare_collecte.py --pseudos pseudos.txt --sortie site/sorare-data.json
+          python3 -u -m modele.applique site/sorare-data.json
+          ls -la site cache
+      - name: Essai
+        run: python3 -u recherche/essai.py
