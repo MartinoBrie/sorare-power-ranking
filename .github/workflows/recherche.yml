@@ -24,4 +24,6 @@ jobs:
           SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
         run: python3 -u recherche/collecte.py
       - name: Essai
+        env:
+          SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
         run: python3 -u recherche/essai.py
