@@ -20,7 +20,7 @@ def lambdas(w, n, l, cs, csa, marge=1.1):
 
 def preparer(d, p, r):
     d = d.copy(); d["jour"] = d.date.dt.date
-    x = p.merge(r[["j", "player_code"]], on="player_code")[["j", "jour", "xg", "xa", "touches_opposition_box", "chances_created", "assists"]].drop_duplicates(["j", "jour"])
+    x = p.merge(r[["j", "player_code"]], on="player_code")[["j", "jour", "xg", "xa", "touches_opposition_box", "chances_created", "assists", "prix", "pen", "cpa"]].drop_duplicates(["j", "jour"])
     d = d.merge(x, on=["j", "jour"], how="left")
     d.loc[d.comp != "premier-league-gb-eng", ["xg", "xa"]] = np.nan
     ok = d.w.notna() & d.cs.notna() & d.csa.notna()
@@ -42,7 +42,8 @@ def preparer(d, p, r):
     d["autre_pos"] = d.penaltyWon + d.assistPenaltyWon + d.clearanceOffLine + d.lastManTackle
     return d.sort_values("date").reset_index(drop=True), ca, cb
 
-def variables(d, hl=dict(xg=20, xa=20, aa=12), poids_autre=.6):
+BCTX = {"Goalkeeper": (2.4, 1.0), "Defender": (1.4, -7.7), "Midfielder": (3.6, -.8), "Forward": (2.5, .3)}
+def variables(d, hl=dict(xg=20, xa=20, aa=12), poids_autre=.6, ajuste=False):
     """Pour chaque match : ce qu'on savait AVANT le coup d'envoi."""
     F = {}
     for j, t in d.groupby("j", sort=False):
@@ -50,7 +51,10 @@ def variables(d, hl=dict(xg=20, xa=20, aa=12), poids_autre=.6):
         mins, start = t.minsPlayed.values, t.gameStarted.values
         ctx = np.nan_to_num(t.lf.values / MOY, nan=1.0); w0 = np.where(t.comp.values == "premier-league-gb-eng", 1, np.where(t.comp.values == "friendlies", 0, poids_autre))
         xg = np.where(t.xg.isna(), t.xgs, t.xg); xa = np.where(t.xa.isna(), t.xas, t.xa)
-        aa, sc, dec, jours = t.aa.values, t.score.values, t.dec.values, t.date.values
+        bc = BCTX.get(t.pos.iloc[-1], (0, 0))
+        aaj = t.aa.values - ajuste * (bc[0] * (np.nan_to_num(t.lf.values, nan=MOY) - MOY) + bc[1] * (np.nan_to_num(t.la.values, nan=MOY) - MOY))
+        aut = t.autre_pos.values
+        aa, sc, dec, jours = aaj, t.score.values, t.dec.values, t.date.values
         for i in range(len(t)):
             if start[i] != 1 and i < len(t) - 1: continue
             P = np.where(mins[:i] > 0)[0]
@@ -60,8 +64,9 @@ def variables(d, hl=dict(xg=20, xa=20, aa=12), poids_autre=.6):
             f = {}
             for n, y in (("xg", xg), ("xa", xa)):
                 k = e(hl[n]) * w0[P]; f[n] = (k * y[P]).sum(); f[n + "_e"] = (k * mins[P] / 90 * ctx[P]).sum()
-            for h in (4, 8, 12, 25):
+            for h in (4, 8, 12, 20, 35):
                 k = .5 ** (aT / h) * w0[T]; f[f"aa{h}"] = (k * aa[T]).sum(); f[f"aa{h}_e"] = k.sum()
+            k = .5 ** (np.arange(len(P))[::-1] / 40) * w0[P]; f["aut"] = (k * aut[P]).sum(); f["aut_e"] = (k * mins[P] / 90).sum()
             k = .5 ** (aT / 8); f["min_s"] = ((k * mins[T]).sum() + 3 * 80) / (k.sum() + 3)
             f["l5"], f["l15"] = sc[P[-5:]].mean(), sc[P[-15:]].mean()
             Q = np.arange(max(0, i - 15), i); f["l5z"], f["l15z"] = sc[Q[-5:]].mean(), sc[Q].mean()

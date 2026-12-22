@@ -39,7 +39,12 @@ def fpl():
             m = m[["match_id", "kickoff_time", "home_team", "away_team", "home_score", "away_score", "home_expected_goals_xg", "away_expected_goals_xg"]]
             m["hn"], m["an"] = m.home_team.map(tm), m.away_team.map(tm); M.append(m)
             x = pd.read_csv(g + "/playermatchstats.csv").drop_duplicates(["player_id", "match_id"])
-            x = x[["player_id", "match_id", "minutes_played", "goals", "assists", "xg", "xa", "total_shots", "touches_opposition_box", "chances_created", "penalties_scored", "penalties_missed"]].merge(m, on="match_id")
+            x["gw"] = int(g.split("GW")[-1])
+            pg = g.replace("By Tournament/Premier League", "By Gameweek") + "/playerstats.csv"
+            if os.path.exists(pg):
+                c = pd.read_csv(pg).drop_duplicates("id").set_index("id"); x["prix"] = x.player_id.map(c.now_cost); x["pen"] = x.player_id.map(c.penalties_order); x["cpa"] = x.player_id.map(c.corners_and_indirect_freekicks_order)
+            else: x["prix"] = x["pen"] = x["cpa"] = np.nan
+            x = x[["prix", "pen", "cpa", "gw", "player_id", "match_id", "minutes_played", "goals", "assists", "xg", "xa", "total_shots", "touches_opposition_box", "chances_created", "penalties_scored", "penalties_missed"]].merge(m, on="match_id")
             for c in ("player_code", "first_name", "second_name", "web_name", "position"): x[c] = x.player_id.map(pl[c])
             P.append(x)
     p, m = pd.concat(P, ignore_index=True), pd.concat(M, ignore_index=True)

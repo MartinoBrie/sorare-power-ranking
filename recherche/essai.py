@@ -1,96 +1,62 @@
-import sys, warnings; warnings.filterwarnings("ignore"); sys.path.insert(0, "recherche")
+import sys, warnings, itertools; warnings.filterwarnings("ignore"); sys.path.insert(0, "recherche")
 from modele import *
 from scipy.stats import spearmanr
-pd.set_option("display.width", 200, "display.max_columns", 40, "display.max_rows", 200)
-d = sorare(); p, m = fpl(); r = relier(d, p); d, ca, cb = preparer(d, p, r)
-j = d.xg.notna() & (d.minsPlayed > 0)
-print("xG approché", ca.round(3), "corr", np.corrcoef(d.xg[j], d.xgs[j])[0, 1].round(3), "| xA approché", cb.round(3), "corr", np.corrcoef(d.xa[j], d.xas[j])[0, 1].round(3))
-s = d[(d.minsPlayed > 0) & (d.comp == "premier-league-gb-eng")]
-# structure du score
-for lo, t in s.groupby(s.dec.round()): print("niveau", lo, "n", len(t), "score-niveau-aa", (t.score - t.dec - t.aa).describe()[["min", "50%", "max"]].round(1).to_dict(), "aa min", t.aa.min())
-V = variables(d); V = V[(V.comp == "premier-league-gb-eng") & (V.gameStarted == 1) & (V.date > "2025-08-01")].copy()
-V["sem"] = V.date.dt.strftime("%G-%V") + np.where(V.date.dt.dayofweek.isin([1, 2, 3]), "m", "w")
-print("lignes", len(V), "avec cotes", V.lf.notna().sum())
-# effets de contexte, par poste, sur l'AA et les actions décisives
-V["aab"] = V.f_aa12 / V.f_aa12_e.clip(lower=.5)
-for q, t in V[V.lf.notna()].groupby("pos"):
-    X = np.column_stack([np.ones(len(t)), t.aab, t.lf - MOY, t.la - MOY, t.dom]); b, *_ = np.linalg.lstsq(X, t.aa, rcond=None); e = t.aa - X @ b
-    se = np.sqrt(np.diag(np.linalg.inv(X.T @ X)) * e.var()); print(q, "AA ~ 1, base, lf, la, dom", b.round(2), "t", (b / se).round(1), "R2", round(1 - e.var() / t.aa.var(), 3))
-    print("   décisif/match", t.pos_dec.mean().round(3), "autres+", t.autre_pos.mean().round(3), "négatifs", t.neg_dec.mean().round(3), "var score", t.score.var().round(0), "sd aa", e.std().round(1), "min", t.minsPlayed.mean().round(0))
-# part de la variance du score due au joueur (plafond atteignable)
-g = V.groupby("j").score; n = g.size(); k = n[n >= 8].index; t = V[V.j.isin(k)]; w = t.groupby("j").score.var().mean(); mm = t.groupby("j").score.agg(["mean", "size"])
-print("variance totale", t.score.var().round(0), "intra-joueur", w.round(0), "entre joueurs vraie", (mm["mean"].var() - (w / mm["size"]).mean()).round(1))
-V.to_pickle("cache/V.pkl"); d.to_pickle("cache/d.pkl")
-
-# ---------- comparaison, semaine après semaine ----------
-from sklearn.linear_model import RidgeCV
-from sklearn.ensemble import HistGradientBoostingRegressor
-V = V[V.lf.notna()].sort_values("date").copy(); PO = ["Goalkeeper", "Defender", "Midfielder", "Forward"]
-V["mois"] = V.date.dt.strftime("%Y-%m")
+d = sorare(); p, m = fpl(); r = relier(d, p); d, ca, cb = preparer(d, p, r); d.to_pickle("cache/d.pkl")
+print("prix FPL", d[(d.comp == "premier-league-gb-eng") & (d.minsPlayed > 0) & (d.date > "2025-08-10")].prix.notna().mean().round(3))
+import buts, runpy; runpy.run_path("recherche/buts.py", run_name="__main__")
+PO = ["Goalkeeper", "Defender", "Midfielder", "Forward"]
 W = {"Goalkeeper": (30, 20, 20, 30), "Defender": (35, 25, 20, 20), "Midfielder": (40, 30, 25, 5), "Forward": (40, 30, 30, 0)}
 cap = lambda x: np.clip(x, 0, 100)
 def actuel(t, a="f_l5", b="f_l15"):
     w = np.array([W[q] for q in t.pos]) / 100; la, lf = -np.log(1 / t.cs), -np.log(1 / t.csa)
     return w[:, 0] * t[a] + w[:, 1] * t[b] + w[:, 2] * cap(50 + 20 * (lf - la)) + w[:, 3] * cap(100 / t.cs * 50 / 28)
-def mecanique(tr, te, kx=6, kaa=5, h="f_aa12", det=False):
+def mecanique(tr, te, kx=6, kaa=5, h=12, prix=False, kaut=40, elas=1.0, melange=0):
     out = []
     for q in PO:
         a, b = tr[tr.pos == q], te[te.pos == q].copy()
         if b.empty: continue
-        r0 = {}
-        for n in ("xg", "xa"): r0[n] = a["f_" + n].sum() / a[f"f_{n}_e"].sum()
-        taux = lambda t, n: (t["f_" + n] + kx * r0[n]) / (t[f"f_{n}_e"] + kx)
-        def lam(t): return [taux(t, n) * t.f_min_s / 90 * t.lf / MOY for n in ("xg", "xa")]
-        ga, aa_ = lam(a); cg, cp = a.goals.sum() / ga.sum(), a.goalAssist.sum() / aa_.sum()
-        gb, ab = lam(b); lp = cg * gb + cp * ab + a.autre_pos.mean(); ln = np.full(len(b), a.neg_dec.mean())
-        m0 = a[h].sum() / a[h + "_e"].sum(); base = lambda t: (t[h] + kaa * m0) / (t[h + "_e"] + kaa)
-        X = lambda t: np.column_stack([np.ones(len(t)), base(t), t.lf - MOY, t.la - MOY, t.dom])
-        R = np.diag([1e-6, 1e-6, 8, 8, 8.]); c = np.linalg.solve(X(a).T @ X(a) + R, X(a).T @ a.aa); sd = (a.aa - X(a) @ c).std(); ea = X(b) @ c
+        def prior(n):
+            y, e = a["f_" + n] / a[f"f_{n}_e"].clip(lower=.5), a[f"f_{n}_e"]; m0 = (y * e).sum() / e.sum()
+            if not prix: return lambda t: np.full(len(t), m0)
+            c = a.prix.notna(); z = (a.prix[c] - 5.5).values; A = np.column_stack([np.ones(c.sum()), z, z ** 2]); w = np.sqrt(e[c].values); be = np.linalg.lstsq(A * w[:, None], y[c].values * w, rcond=None)[0]
+            return lambda t: np.clip(np.where(t.prix.notna(), be[0] + be[1] * (t.prix.fillna(5.5) - 5.5) + be[2] * (t.prix.fillna(5.5) - 5.5) ** 2, m0), .2 * m0, 4 * m0 + .02)
+        PR = {n: prior(n) for n in ("xg", "xa")}
+        taux = lambda t, n: (t["f_" + n] + kx * PR[n](t)) / (t[f"f_{n}_e"] + kx)
+        lam = lambda t, n: taux(t, n) * t.f_min_s / 90 * (t.lf / MOY) ** elas
+        lp, lpa = 0, 0
+        for n, y in (("xg", "goals"), ("xa", "goalAssist")): c = a[y].sum() / lam(a, n).sum(); lp = lp + c * lam(b, n)
+        o0 = a.f_aut.sum() / a.f_aut_e.sum(); lp = lp + (b.f_aut + kaut * o0) / (b.f_aut_e + kaut) * b.f_min_s / 90; ln = np.full(len(b), a.neg_dec.mean())
+        H = f"f_aa{h}"; m0 = a[H].sum() / a[H + "_e"].sum(); base = lambda t: (t[H] + kaa * m0) / (t[H + "_e"] + kaa)
+        X = lambda t: np.column_stack([np.ones(len(t)), base(t), t.lf - MOY, t.la - MOY]); Rg = np.diag([1e-6, 1e-6, 15, 15.])
+        c = np.linalg.solve(X(a).T @ X(a) + Rg, X(a).T @ a.aa); sd = (a.aa - X(a) @ c).std(); ea = X(b) @ c
         if q == "Goalkeeper":
-            pcs = np.exp(-b.la) * a.cleanSheet60.mean() / np.exp(-a.la).mean(); lp = -np.log(1 - np.clip(pcs, .01, .9)); ln = ln + (1 - poisson.cdf(2, b.la))
-        s, pd_ = esperance(lp, ln, ea, sd); b["pred"], b["pdec"], b["eaa"] = s, pd_, ea; out.append(b)
-    o = pd.concat(out).loc[te.index]; return o if det else o.pred
-FT = ["f_l5", "f_l15", "f_smoy", "lf", "la", "dom", "proj", "f_n", "f_min_s", "f_repos"]
-def feats(t):
-    X = t[FT].copy()
-    for n in ("xg", "xa"): X[n] = t["f_" + n] / (t[f"f_{n}_e"] + 3)
-    for h in (4, 12, 25): X[f"aa{h}"] = t[f"f_aa{h}"] / (t[f"f_aa{h}_e"] + 2)
-    for q in PO: X[q] = (t.pos == q).astype(float)
-    return X.fillna(X.median())
-mois = [x for x in sorted(V.mois.unique()) if x >= "2026-02"]; R = []
-for x in mois:
-    te, tr = V[V.mois == x], V[V.mois < x]
-    if len(tr) < 800: continue
-    o = te[["j", "nom", "pos", "sem", "mois", "score", "dec", "proj", "f_l5", "f_l15", "f_smoy", "goals", "goalAssist", "pos_dec"]].copy()
-    o["actuel"], o["actuel_z"] = actuel(te), actuel(te, "f_l5z", "f_l15z")
-    k = mecanique(tr, te, det=True); o["meca"], o["pdec"] = k.pred, k.pdec
-    # mélange : prévision mécanique + historique du score
-    kt = []
-    Xtr, Xte = feats(tr), feats(te); o["ridge"] = RidgeCV(np.logspace(0, 4, 15)).fit((Xtr - Xtr.mean()) / Xtr.std(), tr.score).predict((Xte - Xtr.mean()) / Xtr.std())
-    o["boost"] = HistGradientBoostingRegressor(max_depth=3, learning_rate=.03, max_iter=150, min_samples_leaf=60, l2_regularization=10).fit(Xtr, tr.score).predict(Xte)
-    R.append(o)
-R = pd.concat(R); print("\nTEST", len(R), "titularisations,", R["sem"].nunique(), "journées", mois[0], "->", mois[-1])
-R["melange"] = (R.meca + R.ridge) / 2
-def bilan(R, noms):
-    L = {}
-    for n in noms:
-        rho, top, topx = [], [], []
-        for (s, q), t in R.groupby(["sem", "pos"]):
-            if len(t) < 12: continue
-            rho.append((s, spearmanr(t[n], t.score)[0])); k = t.nlargest(3, n); top.append((s, k.score.mean() - t.score.mean()))
-        L[n] = {"corr": np.corrcoef(R[n], R.score)[0, 1], "corr/poste": np.mean([np.corrcoef(t[n], t.score)[0, 1] for _, t in R.groupby("pos")]), "rang": np.mean([a for _, a in rho]), "gain top3": np.mean([a for _, a in top]),
-                "MAE": np.abs(R[n] - R.score).mean() if n in ("meca", "ridge", "boost", "melange", "proj", "f_smoy") else np.nan}
-    return pd.DataFrame(L).T.round(3)
-N = ["actuel", "actuel_z", "f_l5", "f_l15", "f_smoy", "proj", "meca", "ridge", "boost", "melange"]
-print(bilan(R, N).to_string()); print("MAE d'une constante", np.abs(R.score - R.score.mean()).mean().round(3))
-for q in PO: print(q); print(bilan(R[R.pos == q], ["actuel", "f_l15", "proj", "meca", "ridge", "melange"]).to_string())
-for n in ("actuel", "proj", "f_l15"):
-    D = []
-    ss = R["sem"].unique(); rng = np.random.default_rng(0); G = {s: t for s, t in R.groupby("sem")}
-    f = lambda c, t: np.corrcoef(t[c], t.score)[0, 1]
-    for _ in range(300):
-        t = pd.concat([G[s] for s in rng.choice(ss, len(ss))]); D.append(f("meca", t) - f(n, t))
-    print("meca -", n, "corrélation", np.mean(D).round(3), "IC95", np.percentile(D, [2.5, 97.5]).round(3))
-f = R[R.pos.isin(["Midfielder", "Forward"])]; y = (f.goals + f.goalAssist > 0)
-print("\nP(décisif) calibration"); print(f.assign(y=f.pos_dec > 0).groupby(pd.cut(f.pdec, [0, .1, .15, .2, .25, .3, .4, .5, 1])).agg(n=("y", "size"), prevu=("pdec", "mean"), reel=("y", "mean")).round(3).to_string())
-print(R.groupby(pd.qcut(R.meca, 8)).agg(prevu=("meca", "mean"), reel=("score", "mean"), n=("score", "size")).round(1).to_string())
+            z = a.cleanSheet60.mean() / np.exp(-a.la).mean(); lp = -np.log(1 - np.clip(np.exp(-b.la) * z, .01, .9)); ln = ln + (1 - poisson.cdf(2, b.la))
+        b["pred"], b["pdec"] = esperance(lp, ln, ea, sd); b["eaa"], b["ldec"] = ea, lp; out.append(b)
+    return pd.concat(out).loc[te.index]
+def suite(V, f, mois):
+    R = []
+    for x in mois:
+        te, tr = V[V.mois == x], V[V.mois < x]; R.append(te.assign(P=f(tr, te)))
+    return pd.concat(R)
+def note(R, c="P"):
+    rho = [spearmanr(t[c], t.score)[0] for _, t in R.groupby(["sem", "pos"]) if len(t) >= 12]
+    top = [t.nlargest(3, c).score.mean() - t.score.mean() for _, t in R.groupby(["sem", "pos"]) if len(t) >= 12]
+    return dict(corr=np.corrcoef(R[c], R.score)[0, 1], poste=np.mean([np.corrcoef(t[c], t.score)[0, 1] for _, t in R.groupby("pos")]), rang=np.mean(rho), top3=np.mean(top), MAE=np.abs(R[c] - R.score).mean())
+def jeu(**k):
+    V = variables(d, **k); V = V[(V.comp == "premier-league-gb-eng") & (V.gameStarted == 1) & (V.date > "2025-08-01") & V.lf.notna()].sort_values("date").copy()
+    V["sem"] = V.date.dt.strftime("%G-%V") + np.where(V.date.dt.dayofweek.isin([1, 2, 3]), "m", "w"); V["mois"] = V.date.dt.strftime("%Y-%m"); return V
+DEV = ["2026-02", "2026-03", "2026-04", "2026-05"]
+V0 = jeu(); L = {}
+L["actuel"] = note(suite(V0, lambda a, b: actuel(b), DEV)); L["actuel, L5 avec absences"] = note(suite(V0, lambda a, b: actuel(b, "f_l5z", "f_l15"), DEV)); L["projection Sorare"] = note(suite(V0, lambda a, b: b.proj, DEV))
+def essaie(nom, V, **k): L[nom] = note(suite(V, lambda a, b: mecanique(a, b, **k).pred, DEV))
+essaie("base", V0)
+for k in (3, 12, 20): essaie(f"kx={k}", V0, kx=k)
+for k in (3, 10, 20): essaie(f"kaa={k}", V0, kaa=k)
+for h in (4, 8, 20, 35): essaie(f"mémoire AA={h}", V0, h=h)
+essaie("prix", V0, prix=True); essaie("prix kx=12", V0, prix=True, kx=12)
+for e in (.6, 1.3): essaie(f"élasticité={e}", V0, elas=e)
+for k in (15, 150): essaie(f"kaut={k}", V0, kaut=k)
+V1 = jeu(ajuste=True); essaie("AA ajusté du contexte", V1); essaie("AA ajusté mémoire 20", V1, h=20); essaie("AA ajusté mémoire 20 + prix", V1, h=20, prix=True)
+for z in (10, 35): essaie(f"mémoire xG={z}", jeu(hl=dict(xg=z, xa=z, aa=12)))
+essaie("autres compétitions poids 1", jeu(poids_autre=1)); essaie("autres compétitions poids 0.2", jeu(poids_autre=.2))
+print("\nRÉGLAGE (févr.-mai 2026 uniquement)"); print(pd.DataFrame(L).T.round(4).to_string())
