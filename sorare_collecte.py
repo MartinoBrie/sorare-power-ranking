@@ -71,7 +71,7 @@ query Joueurs($slugs: [String!]) {
           homeTeam { slug name shortName }
           awayTeam { slug name shortName }
           ... on Game {
-            competition { displayName }
+            competition { slug displayName }
             homeStats { ...Cotes }
             awayStats { ...Cotes }
           }
@@ -86,8 +86,9 @@ query Titularisations($slugs: [String!]) {
   players(slugs: $slugs) {
     ... on Player {
       slug
-      playerGameScores(last: 10) {
-        anyPlayerGameStats { ... on PlayerGameStats { gameStarted } }
+      playerGameScores(last: 15) {
+        ... on PlayerGameScore { score }
+        anyPlayerGameStats { ... on PlayerGameStats { gameStarted minsPlayed } }
       }
     }
   }
@@ -217,7 +218,7 @@ def cotes(s):
     s = s or {}
     cs = s.get("cleanSheetOdds")
     return {"cs": round(1 / cs, 4) if cs and cs > 1 else None,
-            "w": s.get("winOddsBasisPoints"), "d": s.get("drawOddsBasisPoints"), "l": s.get("loseOddsBasisPoints")}
+            "o": cs, "w": s.get("winOddsBasisPoints"), "d": s.get("drawOddsBasisPoints"), "l": s.get("loseOddsBasisPoints")}
 
 
 def joueur(j, raretes):
@@ -236,7 +237,8 @@ def joueur(j, raretes):
         moi, lui = (hs, as_) if a_dom else (as_, hs)
         matchs.append({"gw": (g.get("so5Fixture") or {}).get("gameWeek"), "date": g["date"],
                        "opp": adv.get("shortName") or adv.get("name") or "?", "home": a_dom,
-                       "comp": (g.get("competition") or {}).get("displayName"),
+                       "comp": (g.get("competition") or {}).get("displayName"), "cp": (g.get("competition") or {}).get("slug"),
+                       "ts": mien, "os": adv.get("slug"), "csOddsMe": moi["o"], "csOddsOpp": lui["o"],
                        "w": moi["w"], "d": moi["d"], "l": moi["l"], "cs": moi["cs"], "csOpp": lui["cs"],
                        "start": pct(st.get("footballPlayingStatusOdds"))})
     matchs.sort(key=lambda m: m["date"])
@@ -366,14 +368,19 @@ def main():
     sans = [j["s"] for j in joueurs if j["src"] is None and j["games"]]
     if sans:
         print("Probabilités de titularisation absentes pour %d joueurs : je les estime sur leurs 10 derniers matchs." % len(sans))
-        taux = {}
+        taux, joues = {}, {}
         for j in par_lots(api, TITUS, sans, 20 if cle else 2, "Titularisations"):
-            v = [(s or {}).get("anyPlayerGameStats") or {} for s in j["playerGameScores"]]
+            v = [(s or {}).get("anyPlayerGameStats") or {} for s in j["playerGameScores"]][:10]
+            joues[j["slug"]] = [s["score"] for s in j["playerGameScores"] if s and s.get("score") is not None
+                                and ((s.get("anyPlayerGameStats") or {}).get("minsPlayed") or 0) > 0]
             if v:
                 taux[j["slug"]] = round(100 * sum(1 for x in v if x.get("gameStarted")) / len(v))
         for j in joueurs:
             if j["src"] is None and j["s"] in taux:
                 j["start"], j["src"] = taux[j["s"]], "estime"
+            if joues.get(j["s"]):
+                n = joues[j["s"]]
+                j["l5j"], j["l15j"] = round(sum(n[:5]) / len(n[:5]), 1), round(sum(n) / len(n), 1)
 
     if not joueurs:
         raise SystemExit("Aucun joueur reçu : rien n'est enregistré.")
