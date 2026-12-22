@@ -1,0 +1,26 @@
+name: Banc d'essai du modèle
+on:
+  push:
+    branches: [recherche]
+permissions:
+  contents: read
+concurrency:
+  group: recherche
+  cancel-in-progress: true
+jobs:
+  essai:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: cache
+          key: donnees-${{ hashFiles('recherche/collecte.py') }}
+      - run: pip install -q numpy pandas scipy
+      - name: Collecte
+        env:
+          SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
+        run: python3 -u recherche/collecte.py
+      - name: Essai
+        run: python3 -u recherche/essai.py
