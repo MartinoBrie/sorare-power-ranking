@@ -15,36 +15,5 @@ jobs:
       BZZOIRO_API_KEY: ${{ secrets.BZZOIRO_API_KEY }}
       SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
     steps:
-      - name: Noms
-        env:
-          S0: ${{ secrets.BZZOIRO_API_KEY != '' }}
-          V0: ${{ vars.BZZOIRO_API_KEY != '' }}
-          S1: ${{ secrets.BZZOIRO_KEY != '' }}
-          V1: ${{ vars.BZZOIRO_KEY != '' }}
-          S2: ${{ secrets.BZZOIRO_APIKEY != '' }}
-          V2: ${{ vars.BZZOIRO_APIKEY != '' }}
-          S3: ${{ secrets.BZZOIRO_API != '' }}
-          V3: ${{ vars.BZZOIRO_API != '' }}
-          S4: ${{ secrets.BZZOIRO != '' }}
-          V4: ${{ vars.BZZOIRO != '' }}
-          S5: ${{ secrets.BZOIRO_API_KEY != '' }}
-          V5: ${{ vars.BZOIRO_API_KEY != '' }}
-          S6: ${{ secrets.BZZOIRO_API_KEYS != '' }}
-          V6: ${{ vars.BZZOIRO_API_KEYS != '' }}
-          S7: ${{ secrets.API_KEY != '' }}
-          V7: ${{ vars.API_KEY != '' }}
-          S8: ${{ secrets.BSD_API_KEY != '' }}
-          V8: ${{ vars.BSD_API_KEY != '' }}
-          S9: ${{ secrets.SORARE_API_KEY != '' }}
-          V9: ${{ vars.SORARE_API_KEY != '' }}
-        run: |
-          echo "RES BZZOIRO_API_KEY secret=$S0 variable=$V0"
-          echo "RES BZZOIRO_KEY secret=$S1 variable=$V1"
-          echo "RES BZZOIRO_APIKEY secret=$S2 variable=$V2"
-          echo "RES BZZOIRO_API secret=$S3 variable=$V3"
-          echo "RES BZZOIRO secret=$S4 variable=$V4"
-          echo "RES BZOIRO_API_KEY secret=$S5 variable=$V5"
-          echo "RES BZZOIRO_API_KEYS secret=$S6 variable=$V6"
-          echo "RES API_KEY secret=$S7 variable=$V7"
-          echo "RES BSD_API_KEY secret=$S8 variable=$V8"
-          echo "RES SORARE_API_KEY secret=$S9 variable=$V9"
+      - uses: actions/checkout@v4
+      - run: python3 -u recherche/bz.py
