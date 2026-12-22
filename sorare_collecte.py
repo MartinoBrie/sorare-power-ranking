@@ -23,15 +23,22 @@ query Cartes($slug: String!, $after: String, $rarities: [Rarity!]) {
       pageInfo { hasNextPage endCursor }
       nodes {
         slug rarityTyped inSeasonEligible seasonYear serialNumber power grade pictureUrl
+        cardSet { slug } skinEdition { skinName variantName bonus }
         anyPositions
         anyPlayer { slug }
-        liveSingleSaleOffer { receiverSide { amounts { eurCents } } }
+        liveSingleSaleOffer { receiverSide { amounts { eurCents usdCents gbpCents wei lamport } } }
       }
     }
   }
 }"""
 
 TOUTES = ["common", "limited", "rare", "super_rare", "unique", "custom_series"]   # la galerie montre toutes les cartes
+
+REGLAGES = """
+query Reglages {
+  config { exchangeRate { rates } }
+  cardSet { currentSet(sport: FOOTBALL) { slug name endDate } }
+}"""
 
 QUI = """
 query Qui($slug: String!) { user(slug: $slug) { slug nickname } }"""
@@ -110,7 +117,7 @@ def req_joueurs(raretes):
     for r in raretes:
         for nom, val in (("in", "true"), ("cl", "false")):
             p.append("%s_%s: lowestPriceAnyCard(rarity: %s, inSeason: %s) "
-                     "{ anyPositions liveSingleSaleOffer { receiverSide { amounts { eurCents } } } }" % (r, nom, r, val))
+                     "{ anyPositions liveSingleSaleOffer { receiverSide { amounts { eurCents usdCents gbpCents wei lamport } } } }" % (r, nom, r, val))
     return JOUEURS.replace("%PRIX%", "\n      ".join(p))
 
 
@@ -190,10 +197,33 @@ def pages(lire):
         apres = c["pageInfo"]["endCursor"]
 
 
+TAUX = {}   # ce que vaut 1 ETH dans chaque monnaie, donné par Sorare
+
+
+def euros(m):
+    """Convertit un montant Sorare en euros, quelle que soit la monnaie de l'annonce."""
+    m = m or {}
+    if m.get("eurCents"):
+        return round(m["eurCents"] / 100, 2)
+    e = TAUX.get("eur")
+    if not e:
+        return None
+    if m.get("wei"):
+        v = float(m["wei"]) / 1e18 * e
+    elif m.get("usdCents") and TAUX.get("usd"):
+        v = m["usdCents"] / 100 / TAUX["usd"] * e
+    elif m.get("gbpCents") and TAUX.get("gbp"):
+        v = m["gbpCents"] / 100 / TAUX["gbp"] * e
+    elif m.get("lamport") and TAUX.get("sol"):
+        v = float(m["lamport"]) / 1e9 / TAUX["sol"] * e
+    else:
+        return None
+    return round(v, 2) or None
+
+
 def prix(offre):
     try:
-        c = offre["receiverSide"]["amounts"]["eurCents"]
-        return round(c / 100, 2) if c else None
+        return euros(offre["receiverSide"]["amounts"])
     except (KeyError, TypeError):
         return None
 
@@ -254,6 +284,18 @@ def joueur(j, raretes):
             "im": image(j.get("avatarPictureUrl"), "https://assets.sorare.com/playerpicture/"), "abs": absence, "src": source, "start": None, "games": matchs,
             "price": {r: {k: prix((j.get("%s_%s" % (r, k)) or {}).get("liveSingleSaleOffer"))
                           for k in ("in", "cl")} for r in raretes}}
+
+
+def carte(c):
+    k = {"id": c["slug"], "p": c["anyPlayer"]["slug"], "r": c["rarityTyped"], "in": c["inSeasonEligible"],
+         "yr": c["seasonYear"], "sn": c["serialNumber"], "pow": float(c["power"] or 1), "gr": c["grade"],
+         "pos": c["anyPositions"], "ask": prix(c["liveSingleSaleOffer"]),
+         "im": image(c.get("pictureUrl"), "https://assets.sorare.com/")}
+    if k["r"] == "common":
+        e = c.get("skinEdition") or {}
+        k["pow"] = float(e.get("bonus") or 1)
+        k["ed"] = " ".join(x for x in (e.get("skinName") or "Standard", e.get("variantName")) if x)
+    return k
 
 
 def slug_carte(texte):
@@ -321,6 +363,10 @@ def main():
         cle = getpass.getpass("Clé API Sorare (invisible quand tu la colles, Entrée si tu n'en as pas) : ")
     api = Api(cle.strip())
 
+    reg = api(REGLAGES)
+    TAUX.update(reg["config"]["exchangeRate"]["rates"]["eth"])
+    actuel = reg["cardSet"]["currentSet"]
+
     if o.ligues:
         for l in sorted(api(LIGUES)["football"]["leaguesOpenForGameStats"], key=lambda x: x["displayName"]):
             print("%-45s %s" % (l["slug"], l["displayName"]))
@@ -370,12 +416,11 @@ def main():
     if not joueurs:
         raise SystemExit("Aucun joueur reçu : rien n'est enregistré.")
     for g in galeries:
-        g["cards"] = [{"id": c["slug"], "p": c["anyPlayer"]["slug"], "r": c["rarityTyped"],
-                       "in": c["inSeasonEligible"], "yr": c["seasonYear"], "sn": c["serialNumber"],
-                       "pow": float(c["power"] or 1), "gr": c["grade"], "pos": c["anyPositions"],
-                       "ask": prix(c["liveSingleSaleOffer"]), "im": image(c.get("pictureUrl"), "https://assets.sorare.com/")} for c in g.pop("cartes")]
+        # Common : seulement le set en cours ; leur bonus vient de l'édition (Shiny, Holo...), pas du niveau
+        g["cards"] = [carte(c) for c in g.pop("cartes")
+                      if c["rarityTyped"] != "common" or (actuel and (c.get("cardSet") or {}).get("slug") == actuel["slug"])]
     sortie = {"v": 1, "genere": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-              "depot": os.environ.get("GITHUB_REPOSITORY"), "raretes": raretes,
+              "depot": os.environ.get("GITHUB_REPOSITORY"), "raretes": raretes, "set": actuel,
               "pseudo": galeries[0]["pseudo"], "cards": galeries[0]["cards"],
               "galeries": galeries, "players": joueurs}
     with open(o.sortie, "w", encoding="utf8") as f:

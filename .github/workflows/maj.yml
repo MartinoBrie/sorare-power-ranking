@@ -43,6 +43,7 @@ jobs:
           pip install -q numpy pandas scipy
           git clone -q --depth 1 https://github.com/olbauday/FPL-Core-Insights fplci
           python3 -u -m modele.applique site/sorare-data.json
+          python3 -u -m modele.ventes site/sorare-data.json || echo "  ventes indisponibles, prix de repli absents"
           rm -f cache/histo.json cache/histo_liste.json cache/liste.json cache/*.pkl
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

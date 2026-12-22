@@ -10,10 +10,14 @@ concurrency:
 jobs:
   essai:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     env:
       SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - name: Essai
-        run: python3 -u recherche/sonde.py
+        run: |
+          mkdir -p site
+          python3 -u sorare_collecte.py --pseudos pseudos.txt --sortie site/sorare-data.json | tail -14
+          python3 -u -m modele.ventes site/sorare-data.json
+          python3 recherche/essai2.py
