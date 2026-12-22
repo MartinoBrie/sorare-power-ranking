@@ -1,5 +1,6 @@
 import sys, warnings; warnings.filterwarnings("ignore"); sys.path.insert(0, "recherche")
 from modele import *
+from scipy.stats import spearmanr
 pd.set_option("display.width", 200, "display.max_columns", 40, "display.max_rows", 200)
 d = sorare(); p, m = fpl(); r = relier(d, p); d, ca, cb = preparer(d, p, r)
 j = d.xg.notna() & (d.minsPlayed > 0)
