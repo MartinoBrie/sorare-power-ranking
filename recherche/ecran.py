@@ -18,7 +18,7 @@ with P() as p:
         if m==n and m>3000:break
         n=m
     print('RES cartes affichées en bas de liste',g.locator('.tile').count())
-    g.tap('.tabs a[href="#compos"]');g.wait_for_timeout(300);g.select_option('#cl','premier-league-gb-eng');g.tap('#auto');g.wait_for_timeout(2500);g.evaluate('scrollTo(0,0)');shot('w4');g.locator('.cmp').scroll_into_view_if_needed();g.wait_for_timeout(300);shot('w5')
+    g.tap('.tabs a[href="#compos"]');g.wait_for_timeout(300);g.select_option('#cl','premier-league-gb-eng');g.tap('#auto');g.wait_for_timeout(2500);g.evaluate('scrollTo(0,0)');shot('w4');print('RES bouton visible',g.evaluate("(()=>{const b=document.getElementById('auto').getBoundingClientRect();return [b.bottom,innerHeight-document.querySelector('.tabs').offsetHeight]})()"));g.evaluate('scrollTo(0,560)');g.wait_for_timeout(300);shot('w5')
     g.evaluate('scrollTo(0,0)');g.locator('.slot').nth(1).tap();g.wait_for_timeout(2500);shot('w6');g.tap('[data-ch]');g.wait_for_timeout(2500);shot('w7');g.locator('#pick [data-close]').tap()
     g.tap('.tabs a[href="#scouting"]');g.wait_for_timeout(3000);shot('w8');print('RES scouting',g.inner_text('#ssum').replace('\n',' '))
     print('RES largeur',g.evaluate('document.documentElement.scrollWidth-innerWidth'),'erreurs',er,'échecs',len(ko),ko[:3])
