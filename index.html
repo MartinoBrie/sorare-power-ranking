@@ -127,9 +127,9 @@ dialog[open]{display:flex;flex-direction:column;animation:monte .28s cubic-bezie
 dialog::backdrop{background:#050a1ab8}#pick{height:94dvh}
 .dh{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 16px 12px 20px;flex:none}
 dialog>.pills{padding:0 20px 12px;flex:none}
-.db{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:4px 20px calc(24px + env(safe-area-inset-bottom));flex:1}
+.db{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:4px 20px calc(24px + env(safe-area-inset-bottom));flex:1 1 auto;min-height:0}
 .dfo{display:flex;gap:10px;padding:12px 20px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--ligne);flex:none}.dfo .b{flex:1;padding:0 6px}
-#fc{display:flex;flex-direction:column;min-height:0;flex:1}
+#fc{display:flex;flex-direction:column;min-height:0;flex:1 1 auto;max-height:calc(94dvh - env(safe-area-inset-top))}
 .fh{display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr);gap:18px;align-items:center}
 .fh .carte{width:100%;aspect-ratio:771/1248;object-fit:contain}.fh .ph{border-radius:16px}
 .fh .tok{display:inline-block;font-size:46px;line-height:60px;padding:0 14px;border-radius:14px}
@@ -157,7 +157,7 @@ body{padding-bottom:48px}.top{min-height:84px}
 .tabs{inset:calc(18px + env(safe-area-inset-top)) auto auto 50%;transform:translateX(-50%);position:absolute;border:0;border-radius:24px;background:var(--tri);padding:4px;-webkit-backdrop-filter:none;backdrop-filter:none}
 .tabs a{flex-direction:row;height:40px;padding:0 20px;gap:8px;font-size:16px;border-radius:20px}.tabs a[aria-current]{background:var(--haut)}
 .tools>.w:has(.q){max-width:1180px}.q{max-width:460px}
-dialog{margin:auto;width:min(600px,92vw);border-radius:24px;max-height:88dvh}#pick{height:88dvh}#toast{bottom:28px}
+dialog{margin:auto;width:min(600px,92vw);border-radius:24px;max-height:88dvh}#fc{max-height:88dvh}#pick{height:88dvh}#toast{bottom:28px}
 @media(hover:hover){.tile:hover .ph,.slot:hover .ph{filter:brightness(1.12)}.row:hover{background:var(--tri)}}}
 @media(max-width:350px){.slot{width:104px}.tot{left:10px;width:80px}.tot strong{font-size:32px}#auto{right:8px;width:84px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
