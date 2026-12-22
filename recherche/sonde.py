@@ -1,18 +1,10 @@
-import os, json, urllib.request, collections
+import os, json, urllib.request
 def q(query, v=None):
     r = urllib.request.Request("https://api.sorare.com/graphql", json.dumps({"query": query, "variables": v or {}}).encode(), {"Content-Type": "application/json", "APIKEY": os.environ["SORARE_API_KEY"]})
     try: return json.load(urllib.request.urlopen(r, timeout=60))
-    except urllib.error.HTTPError as e: return {"http": e.code, "corps": e.read()[:500].decode()}
-print("COMPTE", json.dumps(q('{ user(slug:"martinobrie"){ cardsCount f: cardCounts(sport: FOOTBALL){ common customSeries limited rare superRare unique total } } }')))
-def tout(args):
-    a, o = None, []
-    while 1:
-        d = q('query($a:String){ user(slug:"martinobrie"){ cards(first:50, after:$a%s){ pageInfo{hasNextPage endCursor} nodes{ slug rarityTyped seasonYear inSeasonEligible sealed sport anyPlayer{slug} cardEditionName } } } }' % args, {"a": a})
-        if not d.get("data"): print(args, json.dumps(d)[:400]); return o
-        c = d["data"]["user"]["cards"]; o += c["nodes"]
-        if not c["pageInfo"]["hasNextPage"]: return o
-        a = c["pageInfo"]["endCursor"]
-A = tout(", sport: FOOTBALL"); B = tout(", sport: FOOTBALL, rarities:[limited,rare]"); C = tout("")
-for n, l in (("foot", A), ("foot lim+rare", B), ("tout", C)):
-    print(n, len(l), len({c["slug"] for c in l}), collections.Counter((c["sport"], c["rarityTyped"]) for c in l), "scellées", sum(bool(c["sealed"]) for c in l), "sans joueur", sum(not c["anyPlayer"] for c in l))
-print(collections.Counter((c["rarityTyped"], c["seasonYear"], c["inSeasonEligible"]) for c in A if c["rarityTyped"] not in ("limited", "rare")))
+    except urllib.error.HTTPError as e: return {"http": e.code, "corps": e.read()[:900].decode()}
+for f in ('pictureUrl', 'a: pictureUrl(derivative:"tinified")', 'pictureUrl b: backPictureUrl'):
+    print("CARTE", f, json.dumps(q('{ user(slug:"martinobrie"){ cards(first:3, sport: FOOTBALL, rarities:[limited]){ nodes{ slug %s } } } }' % f), indent=0)[:1200])
+print("COMMON", json.dumps(q('{ user(slug:"martinobrie"){ cards(first:3, sport: FOOTBALL, rarities:[common]){ nodes{ slug pictureUrl power grade serialNumber } } } }'))[:900])
+for f in ('avatarPictureUrl', 'pictureUrl', 'squaredPictureUrl', 'avatarUrl', 'activeClub{ slug pictureUrl }', 'a: pictureUrl(derivative:"avatar")', 'avatarImageUrl'):
+    print("JOUEUR", f, json.dumps(q('{ players(slugs:["florian-richard-wirtz"]){ ... on Player { slug %s } } }' % f))[:500])
