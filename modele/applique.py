@@ -112,7 +112,7 @@ def main(chemin):
         if v.chance < 100: q["dispo"] = int(v.chance)
     for q in J:
         for g in q["games"]:
-            for c in ("csOddsMe", "csOddsOpp", "ts", "os", "cp"): g.pop(c, None)
+            for c in ("csOddsMe", "csOddsOpp", "ts", "os"): g.pop(c, None)
     site["modele"] = {"matchs": int(len(A)), "date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     json.dump(site, open(chemin, "w", encoding="utf8"), ensure_ascii=False)
     print("  prévisions :", len(e), "| moyenne", e.mean().round(1), "|", pd.Series([s for *_, s in ou]).value_counts().to_dict(), "| titularisations connues :", n, "| dont données par Sorare, par match :", off)
