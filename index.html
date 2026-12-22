@@ -151,7 +151,7 @@ dialog[open]{display:flex;flex-direction:column}
 <li><b>All-around attendu.</b> Sa moyenne récente au poste de la carte, corrigée de la difficulté des matchs passés, puis adaptée au match à venir.</li>
 <li><b>Score.</b> Le barème Sorare (35, 60, 70…) appliqué à toutes les issues possibles.</li></ol>
 <h3>Les abréviations</h3><p>DS est le score décisif et AA le all-around, en moyenne sur les 5 ou 15 derniers matchs joués en club. Un joueur qui existe à deux postes a des moyennes différentes pour chacun.</p>
-<h3>% titulaire</h3><p>Disponible en Premier League seulement. Il combine l'état annoncé par la Fantasy Premier League (blessure, doute, suspension) et ses titularisations récentes. Ailleurs, un tiret s'affiche. Tu peux écrire ton propre pourcentage dans la liste des joueurs.</p>
+<h3>% titulaire</h3><p>Le pourcentage affiché par Sorare n'est plus fourni aux outils externes depuis septembre 2026. S'il revient, il s'affichera ici en priorité, pour les 4 championnats.</p><p>En attendant, il est calculé en Premier League seulement. Il combine l'état annoncé par la Fantasy Premier League (blessure, doute, suspension) et ses titularisations récentes. Ailleurs, un tiret s'affiche. Tu peux écrire ton propre pourcentage dans la liste des joueurs.</p>
 <p>Quand le pourcentage est inconnu, les joueurs titulaires moins d'une fois sur deux récemment sont masqués, sauf si tu mets le seuil à 0.</p>
 <h3>Fiabilité</h3><p>Un match reste surtout du hasard : sers-t'en pour bien choisir sur la durée, pas pour deviner un score. <span id="msrc"></span></p>
 <p>Données : Sorare, Fantasy Premier League et <a href="https://github.com/olbauday/FPL-Core-Insights" style="color:inherit">FPL Core Insights</a>.</p>
@@ -204,7 +204,7 @@ const S0=()=>({wv:4,min:60,is:false,teams:{},ov:{}});
 let D,by,GW,GWD={},S=S0(),team=0,shown=60,slot=0;
 const cap=x=>Math.max(0,Math.min(100,x)),MRG=1.1;
 const pf=(p,o)=>p.pf?.[o]??(o===p.pos||!p.pf?{l5:p.l5,l15:p.l15}:{});
-function startOf(p,g){return p.abs?0:S.ov[p.s+'|'+g.gw]??p.start??null}
+function startOf(p,g){return p.abs?0:S.ov[p.s+'|'+g.gw]??g.start??p.start??null}
 function facts(p,g,o){const m=g.m?.[o],[x,y]=m?m.x:goals(g),f=pf(p,o);return{g,m,o,x,y,...f,cs:y!=null?100*Math.exp(-y):null,dec:m?.d??null,st:startOf(p,g),v:m?.e??((f.l5??0)+(f.l15??f.l5??0))/2}}
 const ahead=(p,n)=>p.games.filter(g=>+new Date(g.date)>Date.now()-864e4).slice(0,n);
 function rank(p,gw,o,only){let b=null;for(const g of only?[only]:p.games){if(!only&&g.gw!==gw)continue;const r=facts(p,g,o);if(!b||r.v>b.v)b=r}return b}
