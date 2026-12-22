@@ -16,7 +16,8 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: cache
-          key: donnees-${{ hashFiles('recherche/collecte.py') }}
+          key: donnees-histo2
+      - run: git clone -q --depth 1 https://github.com/olbauday/FPL-Core-Insights fplci
       - run: pip install -q numpy pandas scipy
       - name: Collecte
         env:
