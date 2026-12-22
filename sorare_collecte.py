@@ -115,7 +115,7 @@ CALENDRIER = """
 query Calendrier($slug: String!) {
   football { club(slug: $slug) {
     slug name shortName pictureUrl
-    upcomingGames(first: 8) {
+    upcomingGames(first: 10) {
       id date so5Fixture { gameWeek } competition { slug displayName }
       homeTeam { slug name shortName } awayTeam { slug name shortName }
       homeStats { ...Cotes } awayStats { ...Cotes }
