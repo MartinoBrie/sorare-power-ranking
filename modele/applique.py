@@ -1,0 +1,119 @@
+"""Ajoute au fichier du site le score projeté, les moyennes par poste et la chance d'être titulaire.
+
+Usage : python -m modele.applique site/sorare-data.json
+Données : API Sorare, Fantasy Premier League, et FPL Core Insights (https://github.com/olbauday/FPL-Core-Insights) pour les xG / xA.
+En cas d'erreur le programme s'arrête et le site garde sa dernière version.
+"""
+import json, sys, time, urllib.request, warnings
+warnings.filterwarnings("ignore")
+from .modele import *
+from . import titulaire as T
+from .historique import charger
+PL = GRANDS[0]
+
+
+def fpl_direct():
+    """État des joueurs en ce moment : disponibilité, et nouvelle éventuelle."""
+    try:
+        r = urllib.request.Request("https://fantasy.premierleague.com/api/bootstrap-static/", headers={"user-agent": "Mozilla/5.0 outil-perso"})
+        e = pd.DataFrame(json.load(urllib.request.urlopen(r, timeout=60))["elements"])[["code", "status", "chance_of_playing_next_round", "news"]]; src = "en direct"
+    except Exception as x:
+        print("  FPL en direct indisponible :", x); s = "2026-2027"; e = pd.read_csv(f"{FPL}/{s}/playerstats.csv").drop_duplicates("id", keep="last"); src = "copie du jour"
+        e["code"] = e.id.map(pd.read_csv(f"{FPL}/{s}/players.csv").drop_duplicates("player_id").set_index("player_id").player_code)
+    e["chance"] = dispo(e.status, e.chance_of_playing_next_round); print("  disponibilités FPL :", src, len(e)); return e.dropna(subset=["code"]).drop_duplicates("code").set_index("code")
+
+
+def bilan(t):
+    """Moyennes sur les 5 et 15 derniers matchs joués en club, au poste demandé."""
+    c = t[t.club & (t.comp != "friendlies")]; j = c[c.minsPlayed > 0]; o = {}
+    if len(j):
+        for n in (5, 15):
+            x = j.tail(n); o["l%d" % n], o["ds%d" % n], o["aa%d" % n] = (round(float(x[k].mean()), 1) for k in ("score", "dec", "aa"))
+    x = c.tail(10); o["s10"] = round(float((x.gameStarted == 1).mean()), 2) if len(x) else None
+    return o
+
+
+def main(chemin):
+    site = json.load(open(chemin)); J = site["players"]; gal = site.get("galeries") or [{"cards": site["cards"]}]
+    lg = {p["s"]: p["lg"] for p in J}; prim = {p["s"]: p["pos"] for p in J}; POS = set(PO)
+    voulus, longs = set(), set()
+    for p in J:
+        if p["lg"] in GRANDS:
+            voulus |= {(p["s"], p["pos"]), (p["s"], p["posc"])}; longs.add((p["s"], p["pos"]))
+    for c in (c for g in gal for c in g["cards"]):
+        if c["p"] in lg and c["pos"]:
+            voulus.add((c["p"], c["pos"][0]))
+            if lg[c["p"]] in GRANDS: longs.add((c["p"], c["pos"][0]))
+    voulus = {v for v in voulus if v[1] in POS}; H = charger(voulus, {v for v in longs if v[1] in POS})
+    liste = [{"cle": k, "slug": e["slug"], "prim": k == "%s|%s" % (e["slug"], prim.get(e["slug"])), "displayName": e.get("displayName", e["slug"]), "scores": list(e["m"].values())} for k, e in H.items() if tuple(k.split("|")) in voulus]
+    json.dump(liste, open("cache/liste.json", "w"))
+    d = sorare("cache/liste.json"); p, M0 = fpl(); r = relier(d, p); d, *_ = preparer(d, p, r); d.to_pickle("cache/d.pkl"); r.to_pickle("cache/r.pkl"); M0.to_pickle("cache/m.pkl")
+    code = r.set_index("slug").player_code; prix = p.sort_values("jour").groupby("player_code").prix.last()
+    print("  joueurs + postes :", len(liste), "| reliés à la FPL :", len(r), "| dernier match :", d[d.minsPlayed > 0].date.max(), "| dernier xG :", p.jour.max())
+    # --- score projeté
+    demain = pd.Timestamp.now(tz="UTC") + pd.Timedelta(days=1); F = d.groupby("j").tail(1).copy()
+    F[["goals", "goalAssist", "aa", "score", "autre_pos", "neg_dec"]] = 0.0
+    F["date"], F["jour"], F["gid"], F["comp"], F["minsPlayed"], F["gameStarted"] = demain, demain.date(), "futur", PL, 90.0, 1.0
+    F[["lf", "la", "xg", "xa"]] = np.nan; F["prix"] = F.slug.map(code.map(prix))
+    V = variables(pd.concat([d, F], ignore_index=True), ajuste=True)
+    A = V[(V.gid != "futur") & V.prim & V.comp.isin(GRANDS) & (V.gameStarted == 1) & (V.date > "2025-08-01") & V.lf.notna()]; B = V[V.gid == "futur"].set_index("j")
+    f = {}
+    for l in GRANDS:
+        M = d[(d.comp == l) & (d.dom == 1) & d.lf.notna()].drop_duplicates("gid").rename(columns={"eq": "hn", "adv": "an"}); print("  ", l, len(M), "matchs avec cotes,", int((A.comp == l).sum()), "titularisations")
+        if len(M) > 40: f[l] = forces(M, demain.date(), 90, 3, ("lf", "la"))
+    L, ou = [], []
+    par = {}
+    for s_, po in voulus: par.setdefault(s_, []).append(po)
+    for q in J:
+        for po in par.get(q["s"], []):
+            k = "%s|%s" % (q["s"], po)
+            if k not in B.index: continue
+            for g in q["games"]:
+                x, src = (MOY, MOY), "neutre"
+                if g.get("w") is not None and g.get("csOddsMe") and g.get("csOddsOpp"): x, src = lambdas(g["w"], g["d"], g["l"], g["csOddsMe"], g["csOddsOpp"]), "cotes"
+                elif g.get("cp") in f:
+                    try: x, src = (f[g["cp"]](g["ts"], g["os"]) if g["home"] else f[g["cp"]](g["os"], g["ts"])[::-1]), "forces"
+                    except KeyError: pass
+                z = B.loc[k].copy(); z["lf"], z["la"], z["pos"] = x[0], x[1], po; L.append(z); ou.append((g, po, src))
+    X = pd.DataFrame(L).reset_index(drop=True)
+    for c in X.columns:
+        if X[c].dtype == object:
+            try: X[c] = pd.to_numeric(X[c])
+            except (ValueError, TypeError): pass
+    P = mecanique(A, X, **CFG); e = []
+    for i, (g, po, src) in enumerate(ou):
+        k = P.loc[i]
+        if np.isfinite(k.pred):
+            g.setdefault("m", {})[po] = {"e": round(float(k.pred), 1), "d": round(100 * float(k.pdec), 1), "x": [round(float(k.lf), 2), round(float(k.la), 2)], "s": src}; e.append(k.pred)
+    e = np.array(e); assert len(e) > 2000 and 40 < e.mean() < 60 and e.std() < 15, "prévisions anormales"
+    # --- moyennes par poste
+    G = {k: t for k, t in d.groupby("j", sort=False)}
+    for q in J: q["pf"] = {po: bilan(G["%s|%s" % (q["s"], po)]) for po in par.get(q["s"], []) if "%s|%s" % (q["s"], po) in G}
+    # --- titularisations : Premier League seulement
+    ex = T.exemples(d, r, M0); b = T.apprendre(T.variables_t(ex[T.NOMS[:5]], ex.chance), ex.y.values); live = fpl_direct(); n = 0
+    print("  titularisations : %d exemples" % len(ex), dict(zip(["base"] + T.NOMS, b.round(2))))
+    for q in J:
+        q["start"], q["src"] = None, None
+        for g in q["games"]: g.pop("start", None)
+        if q["lg"] != PL or q["s"] not in code.index or code[q["s"]] not in live.index: continue
+        v = live.loc[code[q["s"]]]; t = G.get("%s|%s" % (q["s"], q["pos"])); s_ = T.etat(t) if t is not None else None
+        if s_ is None: continue
+        q["start"] = 0 if v.chance == 0 else int(round(100 * float(T.predire(T.variables_t([s_], [v.chance]), b)[0]))); q["src"] = "fpl"; n += 1
+        q["abs"] = {"s": "Suspendu", "i": "Blessé"}.get(v.status, "Indisponible") if v.chance == 0 else None
+        if v.chance < 100: q["dispo"] = int(v.chance)
+    for q in J:
+        for g in q["games"]:
+            for c in ("csOddsMe", "csOddsOpp", "ts", "os", "cp"): g.pop(c, None)
+    site["modele"] = {"matchs": int(len(A)), "date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    json.dump(site, open(chemin, "w", encoding="utf8"), ensure_ascii=False)
+    print("  prévisions :", len(e), "| moyenne", e.mean().round(1), "|", pd.Series([s for *_, s in ou]).value_counts().to_dict(), "| titularisations connues :", n)
+    P["ligue"] = [lg[z.slug] for z in L]; P["src"] = [s for *_, s in ou]; P = P.drop_duplicates("slug" if "slug" in P else "nom")
+    print(P[P.ligue.isin(GRANDS)].groupby("ligue").apply(lambda t: t.nlargest(6, "pred"))[["nom", "pos", "lf", "la", "eaa", "pdec", "pred", "f_n"]].round(2).to_string())
+    c = pd.DataFrame([(q["l5"], q["pf"][q["pos"]].get("l5"), q["l15"], q["pf"][q["pos"]].get("l15"), q["pf"][q["pos"]]["s10"]) for q in J if q["pf"].get(q["pos"], {}).get("l5") is not None and q["l5"] is not None], columns=["a", "b", "c", "d", "s"]).astype(float); c = c[c.s >= .9]
+    print("  L5 calculé / Sorare (titulaires réguliers) : écart moyen", (c.a - c.b).abs().mean().round(2), "| L15", (c.c - c.d).abs().mean().round(2))
+    for q in J:
+        if q["s"] == "matheus-luiz-nunes": print("  NUNES", q["pos"], q["posc"], q["start"], q["pf"], [g.get("m") for g in q["games"]][:1])
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

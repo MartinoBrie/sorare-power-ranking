@@ -16,7 +16,7 @@ concurrency:
 jobs:
   maj:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     environment:
       name: github-pages
       url: ${{ steps.deploiement.outputs.page_url }}
@@ -29,6 +29,20 @@ jobs:
           mkdir site
           cp index.html site/
           python3 -u sorare_collecte.py --pseudos pseudos.txt --sortie site/sorare-data.json
+      - uses: actions/cache@v4
+        with:
+          path: cache
+          key: modele2-${{ github.run_id }}
+          restore-keys: |
+            modele2-
+            modele-
+      - name: Score projeté et titularisations
+        env:
+          SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
+        run: |
+          pip install -q numpy pandas scipy
+          git clone -q --depth 1 https://github.com/olbauday/FPL-Core-Insights fplci
+          python3 -u -m modele.applique site/sorare-data.json
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -4,8 +4,8 @@
 Lecture seule : ce script ne vend, n'achète et n'aligne rien.
 Python 3.8+ suffit, rien à installer.
 
-    python sorare_collecte.py mon-pseudo                       (galerie + Ligue 1 et Premier League)
-    python sorare_collecte.py mon-pseudo --scouting laliga-es  (galerie + un autre championnat)
+    python sorare_collecte.py mon-pseudo                       (galerie + les 4 grands championnats)
+    python sorare_collecte.py mon-pseudo --scouting ligue-1-fr  (galerie + un seul championnat)
     python sorare_collecte.py mon-pseudo --scouting aucun      (galerie seule, plus rapide)
     python sorare_collecte.py mon-pseudo --ligues        (liste les championnats)
 
@@ -50,7 +50,7 @@ JOUEURS = """
 query Joueurs($slugs: [String!]) {
   players(slugs: $slugs) {
     ... on Player {
-      slug displayName position
+      slug displayName position cardPositions
       activeClub { slug name shortName domesticLeague { slug displayName } }
       l5: averageScore(type: LAST_FIVE_SO5_AVERAGE_SCORE)
       l10: averageScore(type: LAST_TEN_PLAYED_SO5_AVERAGE_SCORE)
@@ -71,7 +71,7 @@ query Joueurs($slugs: [String!]) {
           homeTeam { slug name shortName }
           awayTeam { slug name shortName }
           ... on Game {
-            competition { displayName }
+            competition { slug displayName }
             homeStats { ...Cotes }
             awayStats { ...Cotes }
           }
@@ -80,18 +80,6 @@ query Joueurs($slugs: [String!]) {
     }
   }
 }""" + EQUIPE
-
-TITUS = """
-query Titularisations($slugs: [String!]) {
-  players(slugs: $slugs) {
-    ... on Player {
-      slug
-      playerGameScores(last: 10) {
-        anyPlayerGameStats { ... on PlayerGameStats { gameStarted } }
-      }
-    }
-  }
-}"""
 
 LIGUES = """
 query Ligues {
@@ -120,7 +108,7 @@ def req_joueurs(raretes):
     for r in raretes:
         for nom, val in (("in", "true"), ("cl", "false")):
             p.append("%s_%s: lowestPriceAnyCard(rarity: %s, inSeason: %s) "
-                     "{ liveSingleSaleOffer { receiverSide { amounts { eurCents } } } }" % (r, nom, r, val))
+                     "{ anyPositions liveSingleSaleOffer { receiverSide { amounts { eurCents } } } }" % (r, nom, r, val))
     return JOUEURS.replace("%PRIX%", "\n      ".join(p))
 
 
@@ -217,7 +205,7 @@ def cotes(s):
     s = s or {}
     cs = s.get("cleanSheetOdds")
     return {"cs": round(1 / cs, 4) if cs and cs > 1 else None,
-            "w": s.get("winOddsBasisPoints"), "d": s.get("drawOddsBasisPoints"), "l": s.get("loseOddsBasisPoints")}
+            "o": cs, "w": s.get("winOddsBasisPoints"), "d": s.get("drawOddsBasisPoints"), "l": s.get("loseOddsBasisPoints")}
 
 
 def joueur(j, raretes):
@@ -236,7 +224,8 @@ def joueur(j, raretes):
         moi, lui = (hs, as_) if a_dom else (as_, hs)
         matchs.append({"gw": (g.get("so5Fixture") or {}).get("gameWeek"), "date": g["date"],
                        "opp": adv.get("shortName") or adv.get("name") or "?", "home": a_dom,
-                       "comp": (g.get("competition") or {}).get("displayName"),
+                       "comp": (g.get("competition") or {}).get("displayName"), "cp": (g.get("competition") or {}).get("slug"),
+                       "ts": mien, "os": adv.get("slug"), "csOddsMe": moi["o"], "csOddsOpp": lui["o"],
                        "w": moi["w"], "d": moi["d"], "l": moi["l"], "cs": moi["cs"], "csOpp": lui["cs"],
                        "start": pct(st.get("footballPlayingStatusOdds"))})
     matchs.sort(key=lambda m: m["date"])
@@ -244,12 +233,14 @@ def joueur(j, raretes):
     p2 = pct(j.get("nextClassicFixturePlayingStatusOdds"))
     if source is None and p2 is not None and matchs:
         matchs[0]["start"], source = p2, "sorare"
+    # poste imprimé sur la carte Classic la moins chère : il peut différer du poste in-season
+    classic = next((c["anyPositions"][0] for r in raretes for c in [j.get("%s_cl" % r) or {}] if c.get("anyPositions")), None) or j.get("position")
     absence = None
     if j.get("activeSuspensions"):
         absence = "Suspendu"
     if j.get("activeInjuries"):
         absence = "Blessé"
-    return {"s": j["slug"], "n": j["displayName"], "pos": j.get("position"),
+    return {"s": j["slug"], "n": j["displayName"], "pos": (j.get("cardPositions") or [None])[0] or j.get("position"), "posc": classic,
             "club": club.get("shortName") or club.get("name") or "Sans club",
             "lg": ligue.get("slug") or "autre", "lgn": ligue.get("displayName") or "Autre",
             "l5": j.get("l5"), "l10": j.get("l10"), "l15": j.get("l15"), "proj": j.get("nextClassicFixtureProjectedScore"),
@@ -306,7 +297,7 @@ def main():
     a = argparse.ArgumentParser(description="Collecte Sorare (lecture seule)")
     a.add_argument("pseudo", nargs="*", help="un ou plusieurs pseudos, ou le lien d'une carte entre guillemets")
     a.add_argument("--pseudos", help="fichier texte avec un pseudo par ligne (mise à jour automatique)")
-    a.add_argument("--scouting", default="ligue-1-fr,premier-league-gb-eng",
+    a.add_argument("--scouting", default="premier-league-gb-eng,laliga-es,bundesliga-de,ligue-1-fr",
                    help="championnats à scouter, séparés par des virgules, ou aucun")
     a.add_argument("--raretes", default="limited,rare", help="limited,rare,super_rare,unique")
     a.add_argument("--ligues", action="store_true", help="liste les championnats et s'arrête")
@@ -363,18 +354,6 @@ def main():
     bruts = par_lots(api, req_joueurs(raretes), slugs, 20 if cle else 2, "Joueurs")
     joueurs = [joueur(j, raretes) for j in bruts]
 
-    sans = [j["s"] for j in joueurs if j["src"] is None and j["games"]]
-    if sans:
-        print("Probabilités de titularisation absentes pour %d joueurs : je les estime sur leurs 10 derniers matchs." % len(sans))
-        taux = {}
-        for j in par_lots(api, TITUS, sans, 20 if cle else 2, "Titularisations"):
-            v = [(s or {}).get("anyPlayerGameStats") or {} for s in j["playerGameScores"]]
-            if v:
-                taux[j["slug"]] = round(100 * sum(1 for x in v if x.get("gameStarted")) / len(v))
-        for j in joueurs:
-            if j["src"] is None and j["s"] in taux:
-                j["start"], j["src"] = taux[j["s"]], "estime"
-
     if not joueurs:
         raise SystemExit("Aucun joueur reçu : rien n'est enregistré.")
     for g in galeries:
@@ -395,8 +374,6 @@ def main():
     print("\nBilan")
     print("  Cartes ............................", len(cartes))
     print("  Joueurs ...........................", len(joueurs), "dont", len(avec), "avec un match à venir")
-    print("  Titularisation fournie par Sorare .", part(lambda j: j["src"] == "sorare"))
-    print("  Titularisation estimée ............", part(lambda j: j["src"] == "estime"))
     print("  Cotes victoire/nul/défaite ........", part(lambda j: j["games"][0]["w"] is not None))
     print("  Cotes clean sheet .................", part(lambda j: j["games"][0]["cs"] is not None))
     print("  Projection Sorare .................", part(lambda j: j["proj"] is not None))
