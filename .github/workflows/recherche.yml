@@ -10,9 +10,9 @@ concurrency:
 jobs:
   essai:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
+    container: mcr.microsoft.com/playwright/python:v1.49.0-noble
     steps:
       - uses: actions/checkout@v4
-      - run: pip install -q --break-system-packages playwright && python3 -m playwright install --with-deps webkit > /dev/null 2>&1
       - name: Essai
-        run: python3 -u recherche/ecran.py
+        run: pip install -q playwright==1.49.0 2>/dev/null; HOME=/root python3 -u recherche/ecran.py
