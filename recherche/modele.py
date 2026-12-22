@@ -78,12 +78,50 @@ def variables(d, hl=dict(xg=20, xa=20, aa=12), poids_autre=.6, ajuste=False):
 NIV = {-2: 5, -1: 15, 0: 35, 1: 60, 2: 70, 3: 80, 4: 90, 5: 100}
 def esperance(lp, ln, aa, sd):
     """E[score] : niveau décisif (Poisson positifs - négatifs) + all-around, plafonné à 100."""
-    lp, ln, aa = map(np.asarray, (lp, ln, aa)); out, pdec = np.zeros(len(lp)), 1 - np.exp(-lp)
-    z = np.array([-1.5, -.7, 0, .7, 1.5]); pz = np.array([.13, .235, .27, .235, .13])
+    lp, ln, aa = map(np.asarray, (lp, ln, aa)); out, haut, pdec = np.zeros(len(lp)), np.zeros(len(lp)), 1 - np.exp(-lp)
+    z = np.linspace(-2.6, 2.6, 27); pz = np.exp(-z ** 2 / 2); pz /= pz.sum()
     for a in range(6):
         for b in range(3):
             q = poisson.pmf(a, lp) * poisson.pmf(b, ln); L = NIV[int(np.clip(a - b, -2, 5))]
             for zz, pp in zip(z, pz):
                 v = aa + zz * sd
-                out += q * pp * np.clip(L + (np.maximum(v, 0) if L >= 60 else v), 0, 100)
-    return out, pdec
+                s = np.clip(L + (np.maximum(v, 0) if L >= 60 else v), 0, 100); out += q * pp * s; haut += q * pp * (s >= 60)
+    return out, pdec, haut
+
+PO = ["Goalkeeper", "Defender", "Midfielder", "Forward"]
+CFG = dict(kx=6, kaa=10, h=20, prix=True)
+def forces(M, t0, hl, k, cible):
+    """Forces d'attaque/défense à la date t0 : log(lambda) = c + dom + att - def, avec oubli et rappel vers la moyenne."""
+    x = M[M.jour < t0]; eq = sorted(set(M.hn) | set(M.an)); I = {e: i for i, e in enumerate(eq)}; n = len(eq)
+    w = .5 ** (np.array([(t0 - j).days for j in x.jour]) / hl); h, a = x.hn.map(I).values, x.an.map(I).values; y = x[list(cible)].values.astype(float)
+    def f(z):
+        c, dm, at, de = z[0], z[1], z[2:2 + n], z[2 + n:]
+        l1, l2 = np.exp(c + dm + at[h] - de[a]), np.exp(c + at[a] - de[h]); g1, g2 = w * (l1 - y[:, 0]), w * (l2 - y[:, 1])
+        g = np.zeros_like(z); g[0] = g1.sum() + g2.sum(); g[1] = g1.sum(); np.add.at(g, 2 + h, g1); np.add.at(g, 2 + a, g2); np.add.at(g, 2 + n + a, -g1); np.add.at(g, 2 + n + h, -g2)
+        return (w * (l1 - y[:, 0] * np.log(l1) + l2 - y[:, 1] * np.log(l2))).sum() + k * (at @ at + de @ de), g + np.r_[0, 0, 2 * k * at, 2 * k * de]
+    z = minimize(f, np.zeros(2 + 2 * n), jac=True, method="L-BFGS-B").x
+    return lambda H, A: (np.exp(z[0] + z[1] + z[2 + I[H]] - z[2 + n + I[A]]), np.exp(z[0] + z[2 + I[A]] - z[2 + n + I[H]]))
+
+def mecanique(tr, te, kx=6, kaa=5, h=12, prix=False, kaut=40, elas=1.0, melange=0):
+    out = []
+    for q in PO:
+        a, b = tr[tr.pos == q], te[te.pos == q].copy()
+        if b.empty: continue
+        def prior(n):
+            y, e = a["f_" + n] / a[f"f_{n}_e"].clip(lower=.5), a[f"f_{n}_e"]; m0 = (y * e).sum() / e.sum()
+            if not prix: return lambda t: np.full(len(t), m0)
+            c = a.prix.notna(); z = (a.prix[c] - 5.5).values; A = np.column_stack([np.ones(c.sum()), z, z ** 2]); w = np.sqrt(e[c].values); be = np.linalg.lstsq(A * w[:, None], y[c].values * w, rcond=None)[0]
+            return lambda t: np.clip(np.where(t.prix.notna(), be[0] + be[1] * (t.prix.fillna(5.5) - 5.5) + be[2] * (t.prix.fillna(5.5) - 5.5) ** 2, m0), .2 * m0, 4 * m0 + .02)
+        PR = {n: prior(n) for n in ("xg", "xa")}
+        taux = lambda t, n: (t["f_" + n] + kx * PR[n](t)) / (t[f"f_{n}_e"] + kx)
+        lam = lambda t, n: taux(t, n) * t.f_min_s / 90 * (t.lf / MOY) ** elas
+        lp, lpa = 0, 0
+        for n, y in (("xg", "goals"), ("xa", "goalAssist")): c = a[y].sum() / lam(a, n).sum(); lp = lp + c * lam(b, n)
+        o0 = a.f_aut.sum() / a.f_aut_e.sum(); lp = lp + (b.f_aut + kaut * o0) / (b.f_aut_e + kaut) * b.f_min_s / 90; ln = np.full(len(b), a.neg_dec.mean())
+        H = f"f_aa{h}"; m0 = a[H].sum() / a[H + "_e"].sum(); base = lambda t: (t[H] + kaa * m0) / (t[H + "_e"] + kaa)
+        X = lambda t: np.column_stack([np.ones(len(t)), base(t), t.lf - MOY, t.la - MOY]); Rg = np.diag([1e-6, 1e-6, 15, 15.])
+        c = np.linalg.solve(X(a).T @ X(a) + Rg, X(a).T @ a.aa); sd = (a.aa - X(a) @ c).std(); ea = X(b) @ c
+        if q == "Goalkeeper":
+            z = a.cleanSheet60.mean() / np.exp(-a.la).mean(); lp = -np.log(1 - np.clip(np.exp(-b.la) * z, .01, .9)); ln = ln + (1 - poisson.cdf(2, b.la))
+        b["pred"], b["pdec"], b["haut"] = esperance(lp, ln, ea, sd); b["eaa"], b["ldec"] = ea, lp; out.append(b)
+    return pd.concat(out).loc[te.index]
