@@ -3,9 +3,9 @@ from modele.score import *
 T0 = time.time()
 if len(sys.argv) > 1: d = pd.read_pickle(sys.argv[1])
 else: d = pd.read_pickle("cache/d.pkl")
-if os.environ.get("BZ") and os.path.exists("cache/bz.json"):
+if os.environ.get("BZ") and os.path.exists("cache/bz2.json"):
     from modele import bzzoiro as Z; from modele.base import *
-    d0 = sorare("cache/liste.json"); p, M0 = fpl(); r = relier(d0, p); d, ca, cb = preparer(d0, p, r, json.load(open("cache/bz.json"))); print("RES vrais xG", round(d[d.comp.isin(GRANDS)].xgb.notna().mean(), 3))
+    d0 = sorare("cache/liste.json"); p, M0 = fpl(); r = relier(d0, p); d, ca, cb = preparer(d0, p, r, json.load(open("cache/bz2.json"))); print("RES vrais xG", round(d[d.comp.isin(GRANDS)].xgb.notna().mean(), 3))
 MO0 = "2026-01"; print("RES lignes", len(d), "sélections", int((~d.club).sum()), "amicaux", int((d.comp == "friendlies").sum()), "dernier", d.date.max())
 def garde(V): V = V[V.prim & V.comp.isin(GRANDS) & (V.gameStarted == 1) & (V.date > "2025-08-01") & V.lf.notna()].sort_values("date").copy(); V["mois"] = V.date.dt.strftime("%Y-%m"); return V.set_index(["slug", "gid"], drop=False).rename_axis(["s_", "g_"])
 def marche(V, f): return pd.concat([f(V[V.mois < x], V[V.mois == x]) for x in sorted(V.mois.unique()) if x >= MO0])
@@ -25,12 +25,15 @@ V1 = garde(variables(d[d.club & (d.comp != "friendlies")].reset_index(drop=True)
 eff = effets(contexte(d), pd.Timestamp(MO0 + "-01", tz="UTC")); print("RES effets", {q: dict(zip(CTX, v.round(2))) for q, v in eff.items()})
 def fait(**k):
     f = {**REG, **k}; W = garde(voisins(etats(d, eff, **f), **f)); return W, f
-W, f = fait(); K = marche(W, lambda a, b: predit(a, b, **{**f, "gbm": False})); bilan("v3 simulation", K); K2 = bilan("v3 simulation + arbres", marche(W, lambda a, b: predit(a, b, **f)), True)
+
+if "b_market_value_eur" in d:
+    v = d[d.b_market_value_eur > 0].groupby("slug").b_market_value_eur.agg(["nunique", "size"]); print("RES valeur marchande : joueurs", len(v), "valeurs différentes en moyenne", v["nunique"].mean().round(2), "remplissage", {c: round(d["b_" + c][d.xgb.notna()].notna().mean(), 2) for c in ING})
+W, f = fait(); f0 = {**f, "gbm": False}; m = lambda **k: marche(W, lambda a, b: predit(a, b, **{**f0, **k}))
+def moy(x, y, w=.5): z = x.copy(); z["pred"] = (1 - w) * x.pred + w * REF.pred.reindex(x.index) if y is None else (1 - w) * x.pred + w * y.pred; return z
+bilan("sans ingrédients ni valeur", m(ingr=False, val=False)); bilan("ingrédients", m(val=False)); bilan("valeur", m(ingr=False)); K = m(); bilan("tout", K, True)
+bilan("moyenne avec ancien", moy(K, None)); E1 = m(eliss=1.15); bilan("élasticité 1.15", E1); bilan("kb 3", m(kb=3)); bilan("kb 20", m(kb=20)); bilan("kaa 3", m(kaa=3)); K2 = m(gbm=True, eliss=1.15); bilan("1.15 + arbres", K2); K2 = moy(K2, None, .35); bilan("1.15 + arbres + ancien 35 %", K2, True)
+z = K2.dropna(subset=["pred"]); g = z[z.pos == "Goalkeeper"]; print("RES gardiens", {w: round(np.corrcoef((1 - w) * K.pred.loc[g.index] + w * REF.pred.loc[g.index], g.score)[0, 1], 4) for w in (0, .3, .5, .7, 1)})
 C = K2.reset_index(drop=True); A = REF.loc[K2.index].reset_index(drop=True)
-for n, m in (("remplaçant habituel (<40 %)", C.f_part < .4), ("titulaire habituel (>=80 %)", C.f_part >= .8), ("moins de 8 titus vues", C.f_n < 8), ("nouveau club (<5 matchs)", C.f_ici < 5), ("retour après 25 j", C.f_repos > 25)):
+for n, m in (("remplaçant habituel (<40 %)", C.f_part.fillna(0) < .4), ("titulaire habituel (>=80 %)", C.f_part >= .8), ("moins de 8 titus vues", C.f_n < 8), ("nouveau club (<5 matchs)", C.f_ici < 5), ("retour après 25 j", C.f_repos > 25)):
     print(f"RES {n:30s} n={m.sum()} réel {C.score[m].mean():.1f} | L15 {C.f_l15[m].mean():.1f} | ancien {A.pred[m].mean():.1f} corr {np.corrcoef(A.pred[m],A.score[m])[0,1]:.3f} | nouveau {C.pred[m].mean():.1f} corr {np.corrcoef(C.pred[m],C.score[m])[0,1]:.3f}")
 C["t"] = pd.cut(C.pred, [0, 40, 45, 50, 55, 60, 65, 100]); print("\n".join("RES " + x for x in C.groupby("t").agg(n=("score", "size"), prevu=("pred", "mean"), reel=("score", "mean")).round(1).to_string().split("\n")))
-if len(sys.argv) < 3:
-    for n, k in {"AA non corrigé": dict(ajuste="rien"), "AA corrigé des cotes seules": dict(ajuste="cotes"), "autres compét. 0.3": dict(autre=.3), "autres compét. 1": dict(autre=1.), "europe .6": dict(euro=.6), "hx 35": dict(hx=35), "kopp 200": dict(kopp=200), "kopp 25": dict(kopp=25)}.items():
-        Y, g = fait(**k); bilan(n, marche(Y, lambda a, b: predit(a, b, **{**g, "gbm": False})))
-    for n, k in {"kaa 3": dict(kaa=3), "kaa 12": dict(kaa=12), "kx 3": dict(kx=3), "kx 12": dict(kx=12), "élasticité .8": dict(eliss=.8), "élasticité 1.15": dict(eliss=1.15)}.items(): bilan(n, marche(W, lambda a, b: predit(a, b, **{**f, **k, "gbm": False})))
