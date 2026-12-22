@@ -26,7 +26,7 @@ def preparer(d, p, r):
     ok = d.w.notna() & d.cs.notna() & d.csa.notna()
     u = d[ok].drop_duplicates(["gid", "eq"])
     L = {(a.gid, a.eq): lambdas(a.w, a.n, a.l, a.cs, a.csa) for a in u.itertuples()}
-    v = [L.get((g, e), (np.nan, np.nan)) for g, e in zip(d.gid, d.eq)]
+    v = [L.get((g, e), (np.nan, np.nan)) for g, e in zip(d["gid"], d["eq"])]
     d["lf"], d["la"] = [a for a, _ in v], [b for _, b in v]
     # xG / xA approchés depuis les statistiques Sorare, pour les matchs sans donnée xG
     j = d.xg.notna() & (d.minsPlayed > 0)
