@@ -111,6 +111,19 @@ query Effectif($slug: String!, $after: String) {
 }"""
 
 
+CALENDRIER = """
+query Calendrier($slug: String!) {
+  football { club(slug: $slug) {
+    slug name shortName pictureUrl
+    upcomingGames(first: 8) {
+      id date so5Fixture { gameWeek } competition { slug displayName }
+      homeTeam { slug name shortName } awayTeam { slug name shortName }
+      homeStats { ...Cotes } awayStats { ...Cotes }
+    }
+  } }
+}""" + EQUIPE
+
+
 def req_joueurs(raretes):
     """Prix plancher par rareté, en distinguant in-season et classic."""
     p = []
@@ -286,6 +299,24 @@ def joueur(j, raretes):
                           for k in ("in", "cl")} for r in raretes}}
 
 
+def calendrier(api, club, ligue):
+    """Les prochains matchs d'un club, avec les cotes quand elles existent."""
+    c = api(CALENDRIER, slug=club)["football"]["club"]
+    out = []
+    for g in c["upcomingGames"]:
+        if not g:
+            continue
+        a_dom = g["homeTeam"]["slug"] == club
+        adv = g["awayTeam"] if a_dom else g["homeTeam"]
+        hs, as_ = cotes(g.get("homeStats")), cotes(g.get("awayStats"))
+        moi, lui = (hs, as_) if a_dom else (as_, hs)
+        out.append({"gw": (g.get("so5Fixture") or {}).get("gameWeek"), "date": g["date"], "opp": adv.get("shortName") or adv.get("name"),
+                    "home": a_dom, "comp": g["competition"]["displayName"], "cp": g["competition"]["slug"], "ts": club, "os": adv["slug"],
+                    "w": moi["w"], "d": moi["d"], "l": moi["l"], "csOddsMe": moi["o"], "csOddsOpp": lui["o"]})
+    return {"s": club, "n": c.get("shortName") or c["name"], "lg": ligue, "im": image(c.get("pictureUrl"), "https://assets.sorare.com/"),
+            "games": sorted(out, key=lambda m: m["date"])}
+
+
 def carte(c):
     k = {"id": c["slug"], "p": c["anyPlayer"]["slug"], "r": c["rarityTyped"], "in": c["inSeasonEligible"],
          "yr": c["seasonYear"], "sn": c["serialNumber"], "pow": float(c["power"] or 1), "gr": c["grade"],
@@ -390,7 +421,7 @@ def main():
     cartes = [c for g in galeries for c in g["cartes"]]
     mes = {c["anyPlayer"]["slug"] for c in cartes}
 
-    cibles = set()
+    cibles, calendriers = set(), []
     for lg in [x.strip() for x in o.scouting.split(",") if x.strip() not in ("", "aucun")]:
         try:
             clubs = pages(lambda c: api(CLUBS, slug=lg, after=c)["football"]["competition"]["clubs"])
@@ -401,6 +432,10 @@ def main():
             print("\r  %s : effectif %d/%d" % (lg, n, len(clubs)), end="", flush=True)
             cibles |= {p["slug"] for p in pages(
                 lambda c: api(EFFECTIF, slug=cl["slug"], after=c)["football"]["club"]["activePlayers"])}
+            try:
+                calendriers.append(calendrier(api, cl["slug"], lg))
+            except (ErreurAPI, KeyError, TypeError) as e:
+                print("\n  calendrier ignoré : %s (%s)" % (cl["slug"], str(e)[:120]))
         print()
 
     slugs = sorted(mes) + sorted(cibles - mes)
@@ -420,7 +455,7 @@ def main():
         g["cards"] = [carte(c) for c in g.pop("cartes")
                       if c["rarityTyped"] != "common" or (actuel and (c.get("cardSet") or {}).get("slug") == actuel["slug"])]
     sortie = {"v": 1, "genere": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-              "depot": os.environ.get("GITHUB_REPOSITORY"), "raretes": raretes, "set": actuel,
+              "depot": os.environ.get("GITHUB_REPOSITORY"), "raretes": raretes, "set": actuel, "clubs": calendriers,
               "pseudo": galeries[0]["pseudo"], "cards": galeries[0]["cards"],
               "galeries": galeries, "players": joueurs}
     with open(o.sortie, "w", encoding="utf8") as f:
