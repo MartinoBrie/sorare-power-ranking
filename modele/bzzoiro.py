@@ -59,12 +59,12 @@ def relier(d, C):
     if E.empty: return d
     x = d[(d.minsPlayed > 0) & d.club & (d.comp != "friendlies")].copy(); x["jour"] = x.date.dt.date
     m = x.drop_duplicates("gid"); dom = m.dom == 1
-    G = pd.DataFrame({"gid": m.gid, "jour": m.jour, "hs": np.where(dom, m.eq, m["adv"]), "as_": np.where(dom, m["adv"], m.eq), "gh": np.where(dom, m.gf, m.ga), "gc": np.where(dom, m.ga, m.gf)})
+    G = pd.DataFrame({"gid": m.gid, "jour": m.jour, "hs": np.where(dom, m["eq"], m["adv"]), "as_": np.where(dom, m["adv"], m["eq"]), "gh": np.where(dom, m.gf, m.ga), "gc": np.where(dom, m.ga, m.gf)})
     v = G.merge(E, on=["jour", "gh", "gc"]); v = pd.concat([v[["hs", "h"]].set_axis(["eq", "t"], axis=1), v[["as_", "a"]].set_axis(["eq", "t"], axis=1)]).value_counts().reset_index(name="n")
     v = v[v.n >= 3].drop_duplicates("eq").drop_duplicates("t"); eq = v.set_index("eq").t
     G["h"], G["a"] = G.hs.map(eq), G.as_.map(eq); g = G.dropna(subset=["h", "a"]).merge(E, on=["jour", "h", "a"]).drop_duplicates("gid"); ev = g.set_index("gid").ev
     B = pd.DataFrame([[k] + p for k, w in C.items() for p in w["s"]], columns=["ev"] + list(CHAMPS)); B["t"] = B.team_id
-    x["ev"], x["t"] = x.gid.map(ev), x.eq.map(eq); x = x.dropna(subset=["ev", "t"]).drop_duplicates(["slug", "gid"])
+    x["ev"], x["t"] = x.gid.map(ev), x["eq"].map(eq); x = x.dropna(subset=["ev", "t"]).drop_duplicates(["slug", "gid"])
     z = x[["slug", "gid", "ev", "t", "minsPlayed", "goals", "goalAssist", "totalScoringAtt", "ontargetScoringAtt"]].merge(B, on=["ev", "t"], suffixes=("", "_b"))
     z["ok"] = ((z.minsPlayed - z.minutes_played).abs() <= 2) & (z.goals == z.goals_b.fillna(0)) & (z.totalScoringAtt == z.total_shots.fillna(0)) & (z.ontargetScoringAtt == z.shots_on_target.fillna(0))
     n = x.groupby("slug").size(); r = z.groupby(["slug", "player_id"]).ok.sum().reset_index(); r = r[r.ok > 0].sort_values("ok", ascending=False)

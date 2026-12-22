@@ -31,5 +31,11 @@ jobs:
             python3 -u sorare_collecte.py --pseudos pseudos.txt --sortie site/sorare-data.json | tail -5
             python3 -u -m modele.applique site/sorare-data.json | tail -5
           fi
+      - run: python3 -u -c "from modele import bzzoiro as b; print(len(b.charger()))"
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: cache
+          key: banc4-xg-${{ github.run_id }}
       - name: Essai
         run: python3 -u recherche/essai_xg.py
