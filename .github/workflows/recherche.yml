@@ -18,7 +18,7 @@ jobs:
           path: cache
           key: donnees-histo2
       - run: git clone -q --depth 1 https://github.com/olbauday/FPL-Core-Insights fplci
-      - run: pip install -q numpy pandas scipy
+      - run: pip install -q numpy pandas scipy scikit-learn
       - name: Collecte
         env:
           SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}

@@ -68,7 +68,7 @@ def variables(d, hl=dict(xg=20, xa=20, aa=12), poids_autre=.6):
             f["n"] = len(T); f["repos"] = (jours[i] - jours[P[-1]]) / np.timedelta64(1, "D")
             f["smoy"] = (sc[T].sum() + 5 * 50) / (len(T) + 5); f["sd"] = sc[P[-15:]].std()
             F[idx[i]] = f
-    k = [i for i, f in F.items() if f]; return d.join(pd.DataFrame([F[i] for i in k], index=k), how="inner")
+    k = [i for i, f in F.items() if f]; return d.join(pd.DataFrame([F[i] for i in k], index=k).add_prefix("f_"), how="inner")
 
 NIV = {-2: 5, -1: 15, 0: 35, 1: 60, 2: 70, 3: 80, 4: 90, 5: 100}
 def esperance(lp, ln, aa, sd):
