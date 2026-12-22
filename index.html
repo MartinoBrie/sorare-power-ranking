@@ -209,10 +209,10 @@ function check(d){if(d?.v!==1||!Array.isArray(d.players)||!Array.isArray(d.cards
 function load(d){if(d.galeries?.length){const m=LS.get('mgw-moi'),g=d.galeries.find(x=>x.pseudo===m)||d.galeries[0];d.pseudo=g.pseudo;d.cards=g.cards;$('me').innerHTML=d.galeries.map(x=>`<option ${x===g?'selected':''}>${E(x.pseudo)}</option>`).join('')}$('mel').hidden=!(d.galeries?.length>1);
  D=d;for(const k in S.teams)if(k.split('|').length===4){S.teams[k+'|'+D.pseudo]=S.teams[k];delete S.teams[k]}
  by=Object.create(null);D.players=D.players.filter(p=>POS[p.pos]);D.players.forEach(p=>by[p.s]=p);D.cards=D.cards.filter(c=>by[c.p]);
- GWD={};D.players.forEach(p=>p.games.forEach(g=>{if(g.gw!=null&&+new Date(g.date)>Date.now()-864e4&&!(GWD[g.gw]<=g.date))GWD[g.gw]=g.date}));GW=Object.keys(GWD).map(Number).sort((a,b)=>a-b).slice(0,8);
+ const premier=!GW;GWD={};D.players.forEach(p=>p.games.forEach(g=>{if(g.gw!=null&&+new Date(g.date)>Date.now()-864e4&&!(GWD[g.gw]<=g.date))GWD[g.gw]=g.date}));GW=Object.keys(GWD).map(Number).sort((a,b)=>a-b).slice(0,8);
  const lg=l=>{const n={},m={};l.forEach(p=>{n[p.lg]=(n[p.lg]??0)+1;m[p.lg]=p.lgn});return Object.keys(n).sort((a,b)=>n[b]-n[a]).map(k=>[k,m[k]+' ('+n[k]+')'])},mine=lg(D.cards.map(c=>by[c.p])),op=(l,t)=>(t?`<option value="">${t}</option>`:'')+l.map(([v,n])=>`<option value="${E(v)}">${E(n)}</option>`).join('');
  const rr=RAR.filter(r=>D.raretes?.includes(r)).map(r=>[r,RN[r]]),fill=(i,h)=>{const o=$(i).value;$(i).innerHTML=h;if(o&&[...$(i).options].some(x=>x.value===o))$(i).value=o};
- fill('gl',op(mine,'Tous'));fill('cl',op(mine)+'<option value="">Tous mes joueurs</option>');fill('sl',op(lg(D.players),'Tous'));fill('gr',op(rr,'Toutes'));fill('cr',op(rr));fill('sr',op(rr));
+ fill('gl',op(mine,'Tous'));fill('cl',op(mine)+'<option value="">Tous mes joueurs</option>');{const v=LS.get('mgw-ligue')??'ligue-1-fr';if(premier&&[...$('cl').options].some(x=>x.value===v))$('cl').value=v}fill('sl',op(lg(D.players),'Tous'));fill('gr',op(rr,'Toutes'));fill('cr',op(rr));fill('sr',op(rr));
  for(const i of['gp','sp'])fill(i,op(P4.map(p=>[p,PL[p]]),'Tous'));weeks();
  $('src').textContent=D.demo?'Démo : joueurs, cotes et prix inventés.':`${D.galeries?.length>1?'Données':`Galerie de ${D.pseudo}, données`} du ${new Date(D.genere).toLocaleString('fr-FR',{dateStyle:'long',timeStyle:'short'})}.`}
 
@@ -281,7 +281,7 @@ const V={galerie,compos,scouting};let tab;
 function mins(){for(const i of['cm','pm','sn'])if(document.activeElement!==$(i))$(i).value=S.min}
 function show(){mins();const h=location.hash.slice(1);tab=Object.hasOwn(V,h)?h:tab||'galerie';for(const k in V)$('t-'+k).hidden=k!==tab;document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+tab?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));V[tab]()}
 addEventListener('hashchange',()=>{shown=60;show()});
-document.querySelector('main').addEventListener('input',e=>{if(e.target.id==='cl')weeks(true);if(e.target.id==='ci'){S.is=e.target.checked;save()}if(e.target.id==='cm'||e.target.id==='sn'){S.min=cap(+e.target.value||0);save();mins()}shown=60;V[tab]()});
+document.querySelector('main').addEventListener('input',e=>{if(e.target.id==='cl'){weeks(true);LS.set('mgw-ligue',$('cl').value)}if(e.target.id==='ci'){S.is=e.target.checked;save()}if(e.target.id==='cm'||e.target.id==='sn'){S.min=cap(+e.target.value||0);save();mins()}shown=60;V[tab]()});
 $('teams').onclick=e=>{const b=e.target.closest('[data-t]');if(b){team=+b.dataset.t;compos()}};
 $('five').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=cur(),d=b.dataset;if(d.o){slot=+d.o;picker();$('pick').showModal();$('plist').scrollTop=0;return}
  if(d.x){if(t.k===t.c[d.x])t.k=null;t.c[d.x]=null}else t.k=t.k===d.k?null:d.k;save();compos()};
