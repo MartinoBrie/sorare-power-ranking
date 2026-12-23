@@ -5,7 +5,7 @@ def q(n,t,**v):
     try:r=api(t,**v);print("RES",n,json.dumps(r,ensure_ascii=False)[:3500],flush=True);return r
     except Exception as e:print("RES",n,"ERREUR",str(e)[:500],flush=True)
 U=lambda n,x:q(n,"query($s:String!){user(slug:$s){%s}}"%x,s="martinobrie")
-for sp in("FOOTBALL","NBA"):
-    U("squad boards "+sp,"boards(sport:%s,mode:SQUAD){title steps{level target}}"%sp)
-    U("squad lineups "+sp,"boardsLineups(sport:%s,mode:SQUAD,first:4){nodes{__typename ... on TaskLineup{score aasmState step{__typename level target ... on SquadStep{state minimumLineupsToStartStep totalLineups totalScore}} board{title steps{level target ... on SquadStep{minimumLineupsToStartStep totalLineups totalScore state}}}}}}"%sp)
-    U("squad top "+sp,"boardsLineups(sport:%s,mode:SQUAD,first:1){nodes{... on TaskLineup{step{... on SquadStep{level target state squadLeaderboardLineups{ranking lineup{user{slug}}}}}}}}"%sp)
+for f in("board{steps{level target}}","currentStep{level target}","steps{level target}","liveStep{level target}","step{level target}","setBoard{steps{level target}}","squadBoard{steps{level target}}"):
+    U("squad."+f[:14],"squad(sport:NBA){%s}"%f)
+for f in("squadBoard(sport:NBA){steps{level target}}","boards(sport:NBA,mode:SQUAD,engaged:true){title steps{level target}}","boards(sport:NBA,mode:SQUAD,rarities:[common]){title steps{level target}}","setBoard(sport:NBA,mode:SQUAD){id steps{level target}}","setLiveTasksTrackStep(sport:NBA){__typename id}","setTasksTrack(sport:NBA){__typename}"):
+    U(f[:40],f)
