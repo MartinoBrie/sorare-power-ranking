@@ -6,7 +6,7 @@
 """
 import collections, datetime as D, json, os, pickle, sys, time, urllib.request
 import sorare_collecte as S
-from modele import blesses, nba, nba2
+from modele import blesses, nba
 from modele.nba import ST, W, jour
 F, MOD, SUI = "cache/nba.json", "cache/nba_modeles.pkl", "cache/nba_suivi.json"
 MOD2 = "cache/nba2_modeles.pkl"
@@ -185,6 +185,7 @@ def choix(mode):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] != ["choix"]: from modele import nba2  # a besoin de numpy, absent pendant le choix
     if sys.argv[1:2] == ["choix"]: choix((sys.argv[2:] or [""])[0])
     else:
         api = S.Api(os.environ["SORARE_API_KEY"].strip()); os.makedirs("cache", exist_ok=True)
