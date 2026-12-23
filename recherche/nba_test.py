@@ -45,7 +45,7 @@ R["moi"]=suite(NS+["mp0","mp0n","bp0"],K.sc);T("moi")
 full=[c for c in X.columns if c not in("mp0","mp0n","bp0")]
 R["mix"]=suite(full,K.sc)
 bs=.5*K.so+.5*X.bp;R["res"]=suite(full,K.sc,base=bs);T("mix")
-R["lin"]=lin(["so","bp","bpl","s5","s10","s30","mp","mpn","fpm","es","em","adv","dom","b2b","ec","dnm","dpts","sod","som","dreb","dast","dnp","rt","dom","ofp"],K.sc)
+R["lin"]=lin(["so","bp","bpl","s5","s10","s30","mp","mpn","fpm","es","em","adv","dom","b2b","ec","dnm","dpts","sod","som","dreb","dast","dnp","rt","ofp"],K.sc)
 R["moy"]=(R.mix+R.res+R.lin)/3;R["moy2"]=.4*R.res+.3*R.lin+.2*R.moi+.1*K.so
 E_=R[u&(K.mois>="2025-10")&R.lin.notna()&R.moi.notna()].copy()
 E_['l10b']=X.s10[E_.index]
