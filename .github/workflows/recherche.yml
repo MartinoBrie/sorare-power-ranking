@@ -25,4 +25,4 @@ jobs:
             modele-
       - run: git clone -q --depth 1 https://github.com/olbauday/FPL-Core-Insights fplci && pip install -q numpy pandas scipy scikit-learn
       - name: Sonde
-        run: python3 -u recherche/compos.py
+        run: python3 -u recherche/essai_titu.py

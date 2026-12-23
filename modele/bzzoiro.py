@@ -59,7 +59,7 @@ def charger(maxi=3600):
 
 def relier(d, C):
     """Ajoute xgb et xab à d. Équipes reconnues par leurs scores, joueurs par leur feuille de stats match après match."""
-    d = d.copy(); d["xgb"], d["xab"] = np.nan, np.nan
+    d = d.copy(); d["xgb"], d["xab"], d["ev"], d["bt"], d["bp"] = np.nan, np.nan, None, np.nan, np.nan
     E = pd.DataFrame([{"ev": k, "jour": pd.Timestamp(v["d"]).date(), "h": v["h"], "a": v["a"], "gh": v["gh"], "gc": v["ga"]} for k, v in C.items() if v["s"]])
     if E.empty: return d
     x = d[(d.minsPlayed > 0) & d.club & (d.comp != "friendlies")].copy(); x["jour"] = x.date.dt.date
@@ -69,12 +69,14 @@ def relier(d, C):
     v = v[v.n >= 3].drop_duplicates("eq").drop_duplicates("t"); eq = v.set_index("eq").t
     G["h"], G["a"] = G.hs.map(eq), G.as_.map(eq); g = G.dropna(subset=["h", "a"]).merge(E, on=["jour", "h", "a"]).drop_duplicates("gid"); ev = g.set_index("gid").ev
     B = pd.DataFrame([[k] + p for k, w in C.items() for p in w["s"]], columns=["ev"] + list(CHAMPS + PLUS)); B["t"] = B.team_id
+    d["ev"], d["bt"] = d.gid.map(ev), d["eq"].map(eq)   # match et équipe chez Bzzoiro
     x["ev"], x["t"] = x.gid.map(ev), x["eq"].map(eq); x = x.dropna(subset=["ev", "t"]).drop_duplicates(["slug", "gid"])
     z = x[["slug", "gid", "ev", "t", "minsPlayed", "goals", "goalAssist", "totalScoringAtt", "ontargetScoringAtt"]].merge(B, on=["ev", "t"], suffixes=("", "_b"))
     z["ok"] = ((z.minsPlayed - z.minutes_played).abs() <= 2) & (z.goals == z.goals_b.fillna(0)) & (z.totalScoringAtt == z.total_shots.fillna(0)) & (z.ontargetScoringAtt == z.shots_on_target.fillna(0))
     n = x.groupby("slug").size(); r = z.groupby(["slug", "player_id"]).ok.sum().reset_index(); r = r[r.ok > 0].sort_values("ok", ascending=False)
     r["part"] = r.ok / r.slug.map(n); r["second"] = r.groupby("slug").ok.shift(-1).fillna(0)
     r = r.drop_duplicates("slug").drop_duplicates("player_id"); r = r[(r.part >= .5) & (r.ok - r.second >= np.minimum(2, r.slug.map(n)))]
+    d["bp"] = d.slug.map(r.set_index("slug").player_id)
     k = z.merge(r[["slug", "player_id"]], on=["slug", "player_id"]).drop_duplicates(["slug", "gid"])
     # une case vide veut dire zéro s'il n'y a eu ni tir ni passe clé, sinon la donnée manque
     k["xgb"] = k.expected_goals.astype(float).where(k.expected_goals.notna() | (k.total_shots.fillna(0) > 0), 0.0)
