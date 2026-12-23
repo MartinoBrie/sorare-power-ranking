@@ -277,24 +277,24 @@ def joueur(j, raretes):
                        "comp": (g.get("competition") or {}).get("displayName"), "cp": (g.get("competition") or {}).get("slug"),
                        "ts": mien, "os": adv.get("slug"), "csOddsMe": moi["o"], "csOddsOpp": lui["o"],
                        "w": moi["w"], "d": moi["d"], "l": moi["l"], "cs": moi["cs"], "csOpp": lui["cs"],
-                       "start": pct(st.get("footballPlayingStatusOdds"))})
+                       "sorare": pct(st.get("footballPlayingStatusOdds"))})
     matchs.sort(key=lambda m: m["date"])
-    source = "sorare" if any(m["start"] is not None for m in matchs) else None
+    source = "sorare" if any(m["sorare"] is not None for m in matchs) else None
     p2 = pct(j.get("nextClassicFixturePlayingStatusOdds"))
     if source is None and p2 is not None and matchs:
-        matchs[0]["start"], source = p2, "sorare"
+        matchs[0]["sorare"], source = p2, "sorare"
     # poste imprimé sur la carte Classic la moins chère : il peut différer du poste in-season
     classic = next((c["anyPositions"][0] for r in raretes for c in [j.get("%s_cl" % r) or {}] if c.get("anyPositions")), None) or j.get("position")
-    absence = None
-    if j.get("activeSuspensions"):
-        absence = "Suspendu"
-    if j.get("activeInjuries"):
-        absence = "Blessé"
+    absence = fin = None
+    for cle, mot, champ in (("activeSuspensions", "Suspendu", "endDate"), ("activeInjuries", "Blessé", "expectedEndDate")):
+        if j.get(cle):
+            absence, fins = mot, [x.get(champ) for x in j[cle]]
+            fin = max(fins) if all(fins) else None
     return {"s": j["slug"], "n": j["displayName"], "pos": (j.get("cardPositions") or [None])[0] or j.get("position"), "posc": classic,
             "club": club.get("shortName") or club.get("name") or "Sans club",
             "lg": ligue.get("slug") or "autre", "lgn": ligue.get("displayName") or "Autre",
             "l5": j.get("l5"), "l10": j.get("l10"), "l15": j.get("l15"), "proj": j.get("nextClassicFixtureProjectedScore"),
-            "im": image(j.get("avatarPictureUrl"), "https://assets.sorare.com/playerpicture/"), "abs": absence, "src": source, "start": None, "games": matchs,
+            "im": image(j.get("avatarPictureUrl"), "https://assets.sorare.com/playerpicture/"), "abs": absence, "absf": fin, "src": source, "start": None, "games": matchs,
             "price": {r: {k: prix((j.get("%s_%s" % (r, k)) or {}).get("liveSingleSaleOffer"))
                           for k in ("in", "cl")} for r in raretes}}
 
@@ -327,6 +327,10 @@ def carte(c):
         k["pow"] = float(e.get("bonus") or 1)
         k["ed"] = " ".join(x for x in (e.get("skinName") or "Standard", e.get("variantName")) if x)
     return k
+
+
+def gardees(cartes, actuel):
+    return [carte(c) for c in cartes if c["rarityTyped"] != "common" or (actuel and (c.get("cardSet") or {}).get("slug") == actuel["slug"])]
 
 
 def slug_carte(texte):
@@ -452,8 +456,7 @@ def main():
         raise SystemExit("Aucun joueur reçu : rien n'est enregistré.")
     for g in galeries:
         # Common : seulement le set en cours ; leur bonus vient de l'édition (Shiny, Holo...), pas du niveau
-        g["cards"] = [carte(c) for c in g.pop("cartes")
-                      if c["rarityTyped"] != "common" or (actuel and (c.get("cardSet") or {}).get("slug") == actuel["slug"])]
+        g["cards"] = gardees(g.pop("cartes"), actuel)
     sortie = {"v": 1, "genere": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
               "depot": os.environ.get("GITHUB_REPOSITORY"), "raretes": raretes, "set": actuel, "clubs": calendriers,
               "pseudo": galeries[0]["pseudo"], "cards": galeries[0]["cards"],

@@ -26,7 +26,7 @@ def directes(noeuds, saison):
     return [round(sum(v) / len(v), 2), len(v)] if v else None
 
 
-def main(chemin):
+def main(chemin, maxi=MAX):
     site = json.load(open(chemin)); by = {p["s"]: p for p in site["players"]}
     api = S.Api(os.environ.get("SORARE_API_KEY", "")); S.TAUX.update(api(S.REGLAGES)["config"]["exchangeRate"]["rates"]["eth"])
     try: vu = json.load(open(CACHE))
@@ -45,7 +45,7 @@ def main(chemin):
     cle = lambda s, r, k: "%s|%s|%s" % (s, r, k)
     age = lambda s: min(vu.get(cle(s, r, k), [0])[0] for r, k in voulus[s])
     # d'abord mes cartes, puis les plus anciennes réponses
-    file = sorted((s for s in voulus if t - age(s) > JOUR), key=lambda s: (age(s) > 0, s not in a_moi, age(s)))[:MAX]
+    file = sorted((s for s in voulus if t - age(s) > 3.5 * 3600), key=lambda s: (age(s) > 0, s not in a_moi, age(s)))[:maxi]
     for s in file:
         champs = " ".join('%s_%s: tokenPrices(last: 50, rarity: %s, seasonEligibility: %s, includePrivateSales: true, since: "%s") { %s }' % (
             r, k, r, "IN_SEASON" if k == "in" else "CLASSIC", depuis, CHAMPS) for r, k in sorted(voulus[s]))
@@ -66,4 +66,4 @@ def main(chemin):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else MAX)
