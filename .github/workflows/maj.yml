@@ -61,4 +61,11 @@ jobs:
       - name: Mettre le site en ligne
         if: steps.choix.outputs.modes != ''
         id: deploiement
+        continue-on-error: true   # GitHub ne trouve parfois pas le fichier tout juste envoyé
+        uses: actions/deploy-pages@v4
+      - name: Attendre un peu
+        if: steps.deploiement.outcome == 'failure'
+        run: sleep 45
+      - name: Second essai
+        if: steps.deploiement.outcome == 'failure'
         uses: actions/deploy-pages@v4
