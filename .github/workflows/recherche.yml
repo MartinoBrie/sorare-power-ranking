@@ -24,6 +24,11 @@ jobs:
             banc5-
       - name: Prix
         run: |
-          sed -i 's/VENTES=900/VENTES=2600/' maj.sh; time bash maj.sh prix 2>&1 | grep "^  "
+          sed -i 's/VENTES=900/VENTES=1300/' maj.sh; time bash maj.sh prix 2>&1 | grep "^  "
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: cache
+          key: banc5-v-${{ github.run_id }}
       - name: Écran
         run: docker run --rm -v "$PWD:/w" -w /w mcr.microsoft.com/playwright/python:v1.49.0-noble bash -c "pip install -q --break-system-packages playwright==1.49.0 && HOME=/root python3 -u recherche/ecran.py"
