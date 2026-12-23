@@ -8,11 +8,35 @@ concurrency:
   group: recherche
   cancel-in-progress: true
 jobs:
-  essai:
+  foot:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    env:
-      SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -u recherche/regles.py
+      - uses: actions/cache/restore@v4
+        with:
+          path: cache
+          key: modele2-${{ github.run_id }}
+          restore-keys: modele2-
+      - run: mkdir src && cp cache/etat.pkl src/ && git clone -q --depth 1 https://github.com/olbauday/FPL-Core-Insights fplci && pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
+      - run: python3 -u recherche/banque.py
+      - uses: actions/cache/save@v4
+        with:
+          path: banque
+          key: banqueF-${{ github.run_id }}
+  nba:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: cache
+          key: nba1-${{ github.run_id }}
+          restore-keys: nba1-
+      - run: pip install -q numpy pandas scikit-learn lightgbm pyarrow
+      - run: python3 -u recherche/banque_nba.py
+      - uses: actions/cache/save@v4
+        with:
+          path: banque
+          key: banqueN-${{ github.run_id }}
