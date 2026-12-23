@@ -23,6 +23,7 @@ jobs:
     timeout-minutes: 75
     env:
       SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - name: Quelque chose à faire ?
@@ -42,12 +43,14 @@ jobs:
           pip install -q numpy pandas scikit-learn pypdf
           python3 -u nba_maj.py
           bash nba_pousse.sh
+          python3 supa.py nba sortie/nba.json || echo dépôt Supabase impossible
       - name: Seconde lecture juste avant un coup d'envoi
         if: steps.choix.outputs.bis != '' && steps.choix.outputs.go != ''
         run: |
           sleep 330
           python3 -u nba_maj.py
           bash nba_pousse.sh
+          python3 supa.py nba sortie/nba.json || echo dépôt Supabase impossible
       - uses: actions/cache/save@v4
         if: always() && steps.choix.outputs.go != ''
         with:
