@@ -42,7 +42,7 @@ try:
     r,e=api(ja,"motdepasse",id=iu);ok("lien de mot de passe",r,e);h=r["lien"].split("cle=")[1]
     v,e=ess(lambda:supa.req(supa.BASE+"/auth/v1/verify",{"type":"recovery","token_hash":h},"POST",H));ok("lien utilisable",v and v.get("access_token"),e);moi(v["access_token"],"/auth/v1/user",{"password":"nouveau-mdp-essai"},"PUT")
     ok("nouveau mot de passe",con("essai-user-%s@example.com"%T,"nouveau-mdp-essai")[0]);ok("lien à usage unique",ess(lambda:supa.req(supa.BASE+"/auth/v1/verify",{"type":"recovery","token_hash":h},"POST",H))[1])
-    api(ja,"statut",id=iu,statut="bloque");ok("bloqué : plus de données",moi(ju,F+"commun/essai.gz",b=True)[1]);ok("bloqué : plus d'actions",api(ju,"synchro",sport="nba")[1])
+    api(ja,"statut",id=iu,statut="bloque");print("RES info : fichier déjà lu, même adresse",bool(moi(ju,F+"commun/essai.gz",b=True)[0]));ok("bloqué : plus de données",moi(ju,F+"commun/essai.gz?v=%s"%T,b=True)[1]);supa.envoie("commun/essai.gz",{"x":2});b,_=moi(ju,F+"commun/essai.gz",b=True);ok("bloqué : jamais de données nouvelles",not b or json.loads(gzip.decompress(b))!={"x":2});ok("bloqué : plus d'actions",api(ju,"synchro",sport="nba")[1])
     r,e=api(ja,"supprimer",id=iu);ok("suppression",r,e);ok("fichiers effacés",ess(lambda:supa.req(supa.BASE+"/storage/v1/object/donnees/galeries/%s-nba.gz"%iu,h=supa.service(),brut=True))[1])
 finally:
     for i in ids:ess(lambda:supa.req(supa.BASE+"/auth/v1/admin/users/"+i,None,"DELETE",supa.service()))

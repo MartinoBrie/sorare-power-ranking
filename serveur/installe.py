@@ -10,4 +10,8 @@ os.makedirs("supabase",exist_ok=True);subprocess.run("rm -rf supabase/functions 
 for f in("api","sorare-retour"):
     r=subprocess.run(["npx","-y","supabase@latest","functions","deploy",f,"--project-ref",supa.REF,"--no-verify-jwt","--use-api","--yes"],capture_output=True,text=True);print("RES programme",f,r.returncode,(r.stdout+r.stderr)[-250:].replace("\n"," "))
     if r.returncode:sys.exit(1)
-print("RES cle publique",supa.cles()[0])
+k=[c for c in supa.gestion("api-keys") if c.get("type")=="publishable"];print("RES cle publique",[c["api_key"] for c in k])
+import urllib.parse
+try:
+    r=supa.req("https://api.sorare.com/oauth/token",urllib.parse.urlencode({"client_id":os.environ["SORARE_CLIENT_ID"].strip(),"client_secret":os.environ["SORARE_CLIENT_SECRET"].strip(),"grant_type":"client_credentials"}).encode(),"POST",{"Content-Type":"application/x-www-form-urlencoded"});print("RES identifiants Sorare valides",bool(r.get("access_token")))
+except RuntimeError as e:print("RES identifiants Sorare :",str(e)[:200])
