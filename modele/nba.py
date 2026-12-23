@@ -106,7 +106,6 @@ class Monde:
         if ptst:
             T["pour"]+=a*(ptst-T["pour"]);T["contre"]+=a*(ptso-T["contre"]);T["marge"]+=a*(ptst-ptso-T["marge"]);lg["pts"]+=.004*(ptst-lg["pts"])
 
-COL=None
 def rejoue(B,garde=lambda g,v:True):
     """toutes les lignes avant-match de l'historique + l'état final"""
     M=Monde();X=[];K=[];nbm=collections.Counter(t for v in B["liste"].values() for t in v[2:4])
@@ -126,3 +125,48 @@ def rejoue(B,garde=lambda g,v:True):
         for i,(t,(l,o,deh,ctx)) in enumerate(C.items()):
             a,b=(v[4],v[5]) if t==v[2] else (v[5],v[4]);M.apres(d,t,o,l,ctx,a,b)
     return M,X,K
+
+# ---- Apprentissage et prévision
+P=dict(max_iter=300,learning_rate=.035,max_leaf_nodes=15,min_samples_leaf=120,l2_regularization=10,max_features=.4)
+LIN=["so","bp","bpl","s5","s10","s30","mp","mpn","fpm","es","em","adv","dom","b2b","ec","dnm","dpts","sod","som","dreb","dast","dnp","rt","ofp"]
+def traits(X,K):
+    """ajoute ce que dit la projection de Sorare ; u = joueurs attendus sur le terrain"""
+    X=X.copy();u=(K.pr==1)&(K.deh==0)&(X.nh>=3);g=[K.g,K.t]
+    X["so"]=K.so.where(K.pr==1);X["som"]=X.so/X.fpm.clip(.3);X["sod"]=X.so-X.s10
+    X["sot"]=X.so.where(u).groupby(g).transform("sum");X["sor"]=X.so.where(u).groupby(g).rank(ascending=False);X["sorp"]=X.so.where(u).groupby([K.g,K.t,X.pos]).rank(ascending=False)
+    for k in ST:X["so_"+k]=K["so_"+k].astype(float)
+    return X,u
+NS=lambda X:[c for c in X.columns if not c.startswith("so") and c not in("mp0","mp","mp0n","mpn","bp0","bp","bpl")]
+def minutes(X,K,o0,o1):
+    g=[K.g,K.t];X["mp0"]=o0;X["mp"]=o1
+    for c in("mp0","mp"):t=X[c].groupby(g).transform("sum");X[c+"n"]=X[c]*(240/t.clip(200,280))
+    X["bp0"]=X.mp0n*X.fpm;X["bp"]=X.mpn*X.fpm;X["bpl"]=X.mpn*X.fpl;return X
+def _gb(X,y):
+    from sklearn.ensemble import HistGradientBoostingRegressor as H
+    return [H(random_state=r,**P).fit(X,y) for r in(0,1)]
+_p=lambda m,X:sum(q.predict(X) for q in m)/len(m)
+def entraine(X,K):
+    """minutes prévues mois par mois sans regarder l'avenir, puis score ; renvoie les modèles à servir"""
+    import numpy as np,pandas as pd
+    from sklearn.linear_model import Ridge
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+    X,u=traits(X,K);mo=K.d.dt.strftime("%Y-%m");M=sorted(mo.unique());ns=NS(X);ts=ns+[c for c in X if c.startswith("so")]
+    o0=pd.Series(np.nan,index=X.index);o1=o0.copy()
+    for m in M[2:]:
+        a=u&(mo<m);b=u&(mo==m)
+        if a.sum()<2500 or not b.any():continue
+        o0[b]=_p(_gb(X.loc[a,ns],K.m[a]),X.loc[b,ns]);o1[b]=_p(_gb(X.loc[a,ts],K.m[a]),X.loc[b,ts])
+    R=dict(ns=ns,ts=ts,m0=_gb(X.loc[u,ns],K.m[u]),m1=_gb(X.loc[u,ts],K.m[u]))
+    X=minutes(X,K,o0,o1);a=u&X.mp.notna();R["s0c"]=ns+["mp0","mp0n","bp0"];R["s1c"]=ts+["mp","mpn","bp","bpl"];y=K.sc
+    R["moi"]=_gb(X.loc[a,R["s0c"]],y[a]);R["mix"]=_gb(X.loc[a,R["s1c"]],y[a]);bs=.5*X.so+.5*X.bp;R["res"]=_gb(X.loc[a,R["s1c"]],(y-bs)[a])
+    l=a&X[LIN].notna().all(axis=1);R["lin"]=make_pipeline(StandardScaler(),Ridge(30)).fit(X.loc[l,LIN],y[l]);R["n"]=int(a.sum());return R
+def predit(R,X,K):
+    "minutes et score prévus (0 pour un absent)"
+    import numpy as np
+    X,u=traits(X,K);u=(K.deh==0)&(X.nh>=3);z=lambda m,c:np.where(u,_p(m,X[c]),0.) if len(X) else []
+    import pandas as pd
+    X=minutes(X,K,pd.Series(np.clip(z(R["m0"],R["ns"]),0,42),index=X.index),pd.Series(np.clip(z(R["m1"],R["ts"]),0,42),index=X.index))
+    moi=_p(R["moi"],X[R["s0c"]]);ok=X[LIN].notna().all(axis=1)&(K.pr==1);bs=.5*X.so.fillna(0)+.5*X.bp
+    v=.25*_p(R["mix"],X[R["s1c"]])+.25*(_p(R["res"],X[R["s1c"]])+bs)+.2*R["lin"].predict(X[LIN].fillna(0))+.2*moi+.1*X.so.fillna(0)
+    v=np.where(ok,v,moi);v=np.where(u,v,np.where(K.deh==1,0,X.so.fillna(X.s10)));return X,np.where(ok,X.mpn,X.mp0n),v
