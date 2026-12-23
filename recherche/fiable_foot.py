@@ -7,21 +7,23 @@ def garde(V):V=V[V.prim&V.comp.isin(GRANDS)&(V.gameStarted==1)&(V.date>"2025-08-
 dc=d[d.club&(d.comp!="friendlies")];V=garde(variables(d,ajuste=True));W=garde(voisins(etats(dc,effets(contexte(dc),pd.Timestamp("2026-01-01",tz="UTC")),**REG),**REG))
 f1=lambda a,b:mecanique(a,b,**CFG);f2=lambda a,b:predit(a,b,**REG);O=[]
 for m in sorted(V.mois.unique()):
-    if m<"2026-03":continue
+    if m<"2026-02":continue
     P=melange(f1(V[V.mois<m],V[V.mois==m]),f2(W[W.mois<m],W[W.mois==m]));P=P[P.pred.notna()]
     if len(P)<60:continue
-    A=V[V.mois<m].reset_index(drop=True);AW=W[W.mois<m].reset_index(drop=True);r=RQ.foot(A,AW,f1,f2,melange);F=r.F
-    lin=np.polyfit(F.pred,F.score,1);pc=P.pred*lin[0]+lin[1]
-    n=len(F);x=(F.pred-52)/10;Z=np.column_stack([np.ones(n),x,np.clip(x-.8,0,None)]);c=np.linalg.solve(Z.T@Z+np.diag([0,0,40.]),Z.T@(F.score-F.pred).values);x=(P.pred-52)/10;coude=P.pred+np.column_stack([np.ones(len(P)),x,np.clip(x-.8,0,None)])@c
-    print("RES recalage",m,"droite",lin.round(3).tolist(),"coude",c.round(2).tolist())
-    for nom,v in(("brut",P.pred),("droite",pc),("coude",coude)):
+    A=V[V.mois<m].reset_index(drop=True);AW=W[W.mois<m].reset_index(drop=True);r=RQ.foot(A,AW,f1,f2,melange)
+    # recalage appris sur les prévisions déjà faites les mois d'avant
+    k=0.;b=(0.,1.)
+    if O:
+        H=pd.concat(O);x=np.clip(H.pred-52,0,None);k=float((x*(H.score-H.pred)).sum()/((x**2).sum()+3000));l=np.polyfit(H.pred,H.score,1);w=len(H)/(len(H)+4000);b=(w*l[1],1+w*(l[0]-1))
+    print("RES recalage",m,"coude",round(k,3),"droite",np.round(b,3).tolist())
+    for nom,v in(("brut",P.pred),("coude",P.pred+k*np.clip(P.pred-52,0,None)),("droite",b[0]+b[1]*P.pred)):
         q=r(v.values,P.pdec.values,P.slug.values,P.pos.values);P["p_"+nom]=v
         for i in range(9):P["q%d_%s"%(i,nom)]=q[:,i]
     O.append(P)
 E=pd.concat(O).reset_index(drop=True);E["jr"]=E.date.dt.strftime("%G-%V");E.to_pickle("/tmp/E.pkl");print("RES prévisions",len(E),E.mois.value_counts().sort_index().to_dict(),round(time.time()-T0),"s")
 BASE=E
-for nom in("brut","droite","coude"):
-    E=BASE.copy();E["pred"]=E["p_"+nom]
+for nom in("brut","coude","droite"):
+    E=BASE[BASE.mois>="2026-05"].copy().reset_index(drop=True);E["pred"]=E["p_"+nom]
     for i in range(9):E["q%d"%i]=E["q%d_%s"%(i,nom)]
     print("RES =====",nom,"erreur",round((E.pred-E.score).abs().mean(),3),round((((E.pred-E.score)**2).mean())**.5,3))
     def gr(t,c):
@@ -54,5 +56,6 @@ for nom in("brut","droite","coude"):
         w=t.assign(e=t.y-t.p).groupby("jr").e.agg(["sum","size"]);m=w["sum"].sum()/w["size"].sum();return "annoncé %.1f %% réel %.1f %% écart %+.1f +-%.1f n=%d"%(100*t.p.mean(),100*t.y.mean(),100*m,100*(((w["sum"]-m*w["size"])**2).sum())**.5/w["size"].sum(),len(t))
     for T,t in B.groupby("T"):print("RES palier",T,bil(t))
     for k,t in B.groupby(pd.cut(B.p,[0,.05,.1,.2,.3,.4,.5,.6,.7,.8,.9,1])):print("RES tranche",k,bil(t))
-    t=B[B["T"]==320];w=t.groupby("jr").e.mean();print("RES total réel moins annoncé",round(w.mean(),2),"+-",round(w.std()/len(w)**.5,2),"écart-type réduit",round(t.z.std(),3))
+    t=B[B["T"]==320];w=t.groupby("jr").e.mean();print("RES total réel moins annoncé",round(w.mean(),2),"+-",round(w.std()/len(w)**.5,2),"écart-type réduit",round(t.z.std(),3),"+-",round(t.groupby("jr").z.std().std()/len(w)**.5,3))
+    x=np.clip(E.pred-52,0,None);print("RES coude restant",round(float((x*(E.score-E.pred)).sum()/(x**2).sum()),3))
 

@@ -22,15 +22,3 @@ jobs:
           restore-keys: modele2-
       - run: git clone -q --depth 1 https://github.com/olbauday/FPL-Core-Insights fplci && pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
       - run: python3 -u recherche/fiable_foot.py
-  nba:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache/restore@v4
-        with:
-          path: cache
-          key: nba1-${{ github.run_id }}
-          restore-keys: nba1-
-      - run: pip install -q numpy pandas scikit-learn lightgbm pyarrow
-      - run: python3 -u recherche/fiable_nba.py
