@@ -81,8 +81,7 @@ def calcule(site):
     m = attendu(T); v, qui = voisins(T); v = v.fillna(m).astype(float); T["est"] = np.sqrt(m * v); bas, haut = np.minimum(m, v), np.maximum(m, v); by = {p["s"]: p for p in site["players"]}; P = T.prix.astype(float); T["ecart"] = np.log(P / T.est); err = T.groupby(["r", "k"]).ecart.transform(lambda s: s.abs().median()); rang = T.groupby(["r", "k", "pos"]).e.rank(pct=True)
     # ventes réelles des 45 derniers jours : prix du milieu et nombre
     V = lire("cache/ventes2.json"); R = [[e for q, e, _ in V.get(x.s, {}).get("%s|%s" % (x.r, x.k), []) if t - q < 45 * 86400] for x in T.itertuples()]; T["nv"] = [len(z) for z in R]; T["vente"] = [float(np.median(z)) if z else np.nan for z in R]; vu = T.nv >= 3
-    # à acheter : les deux méthodes, et les vraies ventes quand on en a, valent nettement plus que l'annonce ; bon joueur, titulaire probable
-    bas = np.where(T.nv >= 2, np.minimum(bas, T.vente), bas)
+    # à acheter : les deux méthodes valent nettement plus que l'annonce ; bon joueur, titulaire probable
     achat = (np.log(P / bas) < -np.maximum(.29, 1.1 * err)) & (rang >= .55) & (T.start >= 60) & ~T["abs"] & (bas - P >= .5)
     # à vendre : les deux méthodes le trouvent trop cher, et les vraies ventes confirment qu'on trouve preneur à ce niveau
     net = np.where(vu, np.minimum(P, T.vente), P); vente = (np.log(net / haut) > np.maximum(.22, .8 * err)) & (net - haut >= .3)
