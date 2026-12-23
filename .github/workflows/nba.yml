@@ -1,0 +1,55 @@
+name: Mise à jour NBA
+
+on:
+  schedule:
+    - cron: "7,22,37,52 15-23 * * *"   # soirée et nuit NBA (UTC) : tous les quarts d'heure s'il y a des matchs
+    - cron: "7,22,37,52 0-4 * * *"
+    - cron: "41 6,9,12 * * *"          # le reste de la journée
+  workflow_dispatch:                    # bouton du site
+    inputs:
+      mode:
+        description: "nba"
+        default: nba
+
+permissions:
+  contents: write
+
+concurrency:
+  group: maj-nba
+
+jobs:
+  nba:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Quelque chose à faire ?
+        id: choix
+        env:
+          MODE: ${{ inputs.mode }}
+        run: python3 nba_maj.py choix "$MODE"
+      - uses: actions/cache/restore@v4
+        if: steps.choix.outputs.go != ''
+        with:
+          path: cache
+          key: nba1-${{ github.run_id }}
+          restore-keys: nba1-
+      - name: Données, modèle et prévisions
+        if: steps.choix.outputs.go != ''
+        run: |
+          pip install -q numpy pandas scikit-learn pypdf
+          python3 -u nba_maj.py
+          bash nba_pousse.sh
+      - name: Seconde lecture juste avant un coup d'envoi
+        if: steps.choix.outputs.bis != '' && steps.choix.outputs.go != ''
+        run: |
+          sleep 330
+          python3 -u nba_maj.py
+          bash nba_pousse.sh
+      - uses: actions/cache/save@v4
+        if: always() && steps.choix.outputs.go != ''
+        with:
+          path: cache
+          key: nba1-${{ github.run_id }}
