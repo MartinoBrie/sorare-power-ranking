@@ -8,6 +8,6 @@ M=[k for k in("SORARE_API_KEY","SORARE_CLIENT_ID","SORARE_CLIENT_SECRET","GH_JET
 supa.gestion("secrets",[{"name":k,"value":os.environ[k].strip()} for k in("SORARE_API_KEY","SORARE_CLIENT_ID","SORARE_CLIENT_SECRET","GH_JETON") if k not in M],"POST")
 os.makedirs("supabase",exist_ok=True);subprocess.run("rm -rf supabase/functions && cp -r serveur/functions supabase/functions",shell=True,check=True)
 for f in("api","sorare-retour"):
-    r=subprocess.run(["npx","-y","supabase@latest","functions","deploy",f,"--project-ref",supa.REF,"--no-verify-jwt","--use-api"],capture_output=True,text=True);print("RES programme",f,r.returncode,(r.stdout+r.stderr)[-250:].replace("\n"," "))
+    r=subprocess.run(["npx","-y","supabase@latest","functions","deploy",f,"--project-ref",supa.REF,"--no-verify-jwt","--use-api","--yes"],capture_output=True,text=True);print("RES programme",f,r.returncode,(r.stdout+r.stderr)[-250:].replace("\n"," "))
     if r.returncode:sys.exit(1)
 print("RES cle publique",supa.cles()[0])
