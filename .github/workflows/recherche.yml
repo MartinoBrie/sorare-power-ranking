@@ -21,5 +21,4 @@ jobs:
           key: nba1-${{ github.run_id }}
           restore-keys: nba1-
       - run: pip install -q numpy pandas scikit-learn pyarrow lightgbm
-      - run: python3 -u recherche/nba2_test.py
-      - run: TARD=1 python3 -u recherche/nba2_test.py
+      - run: python3 -u recherche/nba2_ctrl.py

@@ -209,15 +209,16 @@ def apparie(B,R,noms):
 def fusion(B,R,noms):
     """matchs publics, avec les absences telles que Sorare les annonçait avant le match, plus les matchs que la base publique n'a pas encore"""
     from datetime import datetime
-    T,P,M=apparie(B,R,noms);inv={}
+    T,P,M=apparie(B,R,noms);TARD=set()
     for g,r in M.items():
         r["so"]=g;H=B["feuilles"][g]
         for sl,t in((B["liste"][g][2],r["h"]),(B["liste"][g][3],r["a"])):
             l=[x for x in H if x[1]==sl]
             if sum((x[4] or 0)>0 for x in l)<7:continue
-            di={P.get(x[0],x[0]):x for x in l if (x[4] or 0)>0};L={x[0]:x for x in r["L"][t]}
+            L={x[0]:x for x in r["L"][t]};tard=[x for x in l if (x[4] or 0)>0 and x[0] in P and P[x[0]] not in L];TARD.update((g,x[0]) for x in tard);sd={x[0] for x in tard}
+            di={P.get(x[0],x[0]):x for x in l if (x[4] or 0)>0 and x[0] not in sd}
             # disponibles = ceux que Sorare projetait ; un joueur entré en jeu sans être projeté compte dans l'histoire, pas dans les prévisions
-            r.setdefault("dis",{})[t]=[(j,L[j][1] if j in L else POSO.get(x[2],1)) for j,x in di.items()];r["ab"][t]=[P.get(x[0],x[0]) for x in l if not (x[4] or 0)>0];r.setdefault("sl",{}).update({(t,j):x for j,x in di.items()})
+            r.setdefault("dis",{})[t]=[(j,L[j][1] if j in L else POSO.get(x[2],1)) for j,x in di.items()];r["ab"][t]=[P.get(x[0],x[0]) for x in l if not (x[4] or 0)>0 or x[0] in sd];r.setdefault("sl",{}).update({(t,j):x for j,x in di.items()})
     if R:
         der=max(r["t"] for r in R)
         for g,v in B["liste"].items():
@@ -235,7 +236,7 @@ def fusion(B,R,noms):
                 r["L"][T[sl]]=z;r["ab"][T[sl]]=[P.get(x[0],x[0]) for x in l if not x[7]]
             R.append(r)
         R.sort(key=lambda r:r["t"])
-    return T,P
+    return T,P,TARD
 def rejoue(R):
     M=Monde();X=[];K=[]
     for r in R:
@@ -250,3 +251,64 @@ def rejoue(R):
         M.apres(d,sa,h,a,*C[h],r["ph"],r["pa"],typ);M.apres(d,sa,a,h,*C[a],r["pa"],r["ph"],typ);M.fin(d,sa,h,a,C[h][0],C[a][0],r["ph"],r["pa"],typ)
     import pandas as pd
     return M,pd.DataFrame(X).astype("float32"),pd.DataFrame(K,columns="g d sa t o j m sc so gp".split())
+
+# ---- apprentissage : étage A sur les statistiques publiques, étage B avec ce que dit Sorare
+ST=("pts","reb","ast","stl","blk","tov","tpm")
+PA=dict(objective="l2",learning_rate=.03,num_leaves=20,min_child_samples=200,feature_fraction=.3,bagging_fraction=.8,bagging_freq=1,lambda_l2=10,verbose=-1,num_threads=4)
+PB={**PA,"num_leaves":10,"min_child_samples":150,"learning_rate":.02,"feature_fraction":.25}
+class Reg:
+    "régression linéaire ou petit réseau, sur traits centrés"
+    def __init__(s,X,y,mod):
+        from sklearn.preprocessing import StandardScaler
+        from sklearn.linear_model import Ridge
+        from sklearn.neural_network import MLPRegressor
+        import warnings;s.s=StandardScaler().fit(X);A=s.t(X);y=(y-18)/12
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore");s.m=[Ridge(300).fit(A,y)] if mod=="lin" else [MLPRegressor(hidden_layer_sizes=(96,48),alpha=1.,learning_rate_init=7e-4,batch_size=512,max_iter=9,random_state=r).fit(A,y) for r in range(3)]
+    def t(s,X):return np.clip(np.nan_to_num(s.s.transform(X)),-4,4)
+    def predict(s,X):A=s.t(X);return sum(m.predict(A) for m in s.m)/len(s.m)*12+18
+def _gb(p,X,y,n):
+    import lightgbm as lgb
+    return lgb.train(p,lgb.Dataset(X,y),n)
+def _coupes(K):
+    "l'année est découpée : chaque morceau est prévu par un modèle appris avant lui"
+    import pandas as pd
+    j=lambda y,m:(pd.Timestamp(y,m,1)-pd.Timestamp("2000-01-01")).days
+    f=int(K.d.max())+1;c=[j(2023,10)]+[j(y,m) for y in range(2024,2040) for m in((10,) if y==2024 else (2,10,12))];c=sorted(x for x in c if x<f-10);return c+[10**6]
+def _min(X,K,mp):
+    g=[K.g,K.t];X=X.copy();X["mp"]=mp;t=X.mp.groupby(g).transform("sum");X["mpn"]=X.mp*240/t.clip(200,280)
+    for k in("fp0","fp1","fp2","fpx"):X["b"+k]=X.mp*X[k]
+    X["mrg"]=X.mp.groupby(g).rank(ascending=False);return X
+def _etA(X1,X2,y,F1,F2):return [_gb(PA,X1[F1],y,400),_gb(PA,X2[F2],y,400),Reg(X2[F2],y,"lin"),Reg(X2[F2],y,"nn")]
+def _pA(m,X,F1,F2):return (m[0].predict(X[F1])+sum(q.predict(X[F2]) for q in m[1:]))/4
+SO=["so"]+["so_"+k for k in ST]
+def _sorare(Y,S,g):
+    "Y : traits publics ; S : projection de Sorare et son détail, mêmes lignes"
+    Q=Y.astype(float).copy()
+    for c in SO:Q[c]=S[c].astype(float).values
+    Q["so"]=Q.so.where(Q.so>0);Q["som"]=Q.so/Q.fp1.clip(.3);Q["sod"]=Q.so-Q.s12;Q["sot"]=Q.so.groupby(g).transform("sum");Q["sor"]=Q.so.groupby(g).rank(ascending=False);Q["sorp"]=Q.so.groupby(g+[Q.pos]).rank(ascending=False)
+    Q["dso"]=Q.so-Q["pub"];Q["dm"]=Q.som-Q.mp;Q["sosh"]=Q.so/Q.sot.clip(50);Q["pubsh"]=Q["pub"]/Q["pub"].groupby(g).transform("sum").clip(50);return Q
+def apprend(X,K,S,fin=10**6):
+    """S : tableau (g, j) -> projection de Sorare avant match ; fin : dernier jour regardé (pour les essais)"""
+    import pandas as pd
+    ok=(X.n>=3)&(K.d<fin);X=X[ok].reset_index(drop=True);K=K[ok].reset_index(drop=True);F1=list(X.columns);C=_coupes(K);mp=pd.Series(np.nan,X.index);pub=mp.copy()
+    for a,b in zip(C,C[1:]):
+        r=K.d<a;t=(K.d>=a)&(K.d<b)
+        if t.any():mp[t]=_gb(PA,X.loc[r,F1],K.m[r],400).predict(X.loc[t,F1])
+    X2=_min(X,K,mp);F2=[c for c in X2.columns];v=mp.notna()
+    for a,b in list(zip(C,C[1:]))[1:]:
+        r=K.d<a;t=(K.d>=a)&(K.d<b)
+        if t.any():pub[t]=_pA([_gb(PA,X.loc[r,F1],K.sc[r],400)]+_etA(X[r&v],X2[r&v],K.sc[r&v],F1,F2)[1:],X2[t],F1,F2)
+    R=dict(F1=F1,F2=F2,m=_gb(PA,X[F1],K.m,400),A=[_gb(PA,X[F1],K.sc,400)]+_etA(X[v],X2[v],K.sc[v],F1,F2)[1:])
+    i=pd.MultiIndex.from_arrays([K.g,K.j]);w=pub.notna()&i.isin(S.index);Y=X2[w].copy();Y["pub"]=pub[w];k=K[w];Q=_sorare(Y,S.reindex(i[w]),[k.g,k.t]);z=Q.so.notna();Q=Q[z];k=k[z];b=.5*Q["pub"]+.5*Q.so
+    R["FB"]=list(Q.columns);R["B"]=[_gb({**PB,"seed":r},Q,k.sc-b,250) for r in(1,2)];R["BM"]=[_gb({**PB,"seed":r},Q,k.m,250) for r in(1,2)];R["n"]=(len(X),len(Q));return R
+def prevoit(R,X,K,S):
+    "score et minutes ; sans projection de Sorare, statistiques publiques seules"
+    import pandas as pd
+    X=X[R["F1"]].reset_index(drop=True);K=K.reset_index(drop=True);X2=_min(X,K,np.clip(R["m"].predict(X),0,42));Y=X2.copy();Y["pub"]=_pA(R["A"],X2,R["F1"],R["F2"]);Q=_sorare(Y,S,[K.g,K.t])[R["FB"]];z=Q.so.notna().values
+    b=.5*Q["pub"]+.5*Q.so.fillna(0);v=np.where(z,b+sum(m.predict(Q) for m in R["B"])/2,Q["pub"]);mi=np.where(z,sum(m.predict(Q) for m in R["BM"])/2,X2.mpn);return v,np.clip(mi,0,42)
+def projections(B,P,tard):
+    "les projections de Sorare dans l'histoire, sans les forfaits de dernière minute"
+    import pandas as pd
+    L=[(g,P.get(x[0],x[0]),x[4])+tuple(x[16:23]) for g,F in B["feuilles"].items() for x in F if (x[4] or 0)>0 and (g,x[0]) not in tard]
+    return pd.DataFrame(L,columns=["g","j"]+SO).drop_duplicates(["g","j"]).set_index(["g","j"])
