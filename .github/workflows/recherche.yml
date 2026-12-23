@@ -10,10 +10,10 @@ concurrency:
 jobs:
   essai:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 20
     env:
-      SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
-      - run: pip install -q playwright && playwright install --with-deps webkit > /dev/null 2>&1
-      - run: python3 recherche/ecran_nba.py
+      - run: python3 recherche/supa.py
