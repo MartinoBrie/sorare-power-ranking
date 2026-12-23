@@ -21,4 +21,11 @@ jobs:
           key: modele2-${{ github.run_id }}
           restore-keys: modele2-
       - run: git clone -q --depth 1 https://github.com/olbauday/FPL-Core-Insights fplci && pip install -q numpy pandas scipy scikit-learn lightgbm
-      - run: ls -la cache && python3 -u recherche/risque_foot.py
+      - run: python3 -u recherche/risque_ctrl.py foot
+      - run: pip install -q pyarrow && rm -rf cache
+      - uses: actions/cache/restore@v4
+        with:
+          path: cache
+          key: nba1-${{ github.run_id }}
+          restore-keys: nba1-
+      - run: python3 -u recherche/risque_ctrl.py nba

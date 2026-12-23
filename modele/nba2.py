@@ -301,7 +301,20 @@ def apprend(X,K,S,fin=10**6):
         if t.any():pub[t]=_pA([_gb(PA,X.loc[r,F1],K.sc[r],400)]+_etA(X[r&v],X2[r&v],K.sc[r&v],F1,F2)[1:],X2[t],F1,F2)
     R=dict(F1=F1,F2=F2,m=_gb(PA,X[F1],K.m,400),A=[_gb(PA,X[F1],K.sc,400)]+_etA(X[v],X2[v],K.sc[v],F1,F2)[1:])
     i=pd.MultiIndex.from_arrays([K.g,K.j]);w=pub.notna()&i.isin(S.index);Y=X2[w].copy();Y["pub"]=pub[w];k=K[w];Q=_sorare(Y,S.reindex(i[w]),[k.g,k.t]);z=Q.so.notna();Q=Q[z];k=k[z];b=.5*Q["pub"]+.5*Q.so
-    R["FB"]=list(Q.columns);R["B"]=[_gb({**PB,"seed":r},Q,k.sc-b,250) for r in(1,2)];R["BM"]=[_gb({**PB,"seed":r},Q,k.m,250) for r in(1,2)];R["n"]=(len(X),len(Q));return R
+    R["FB"]=list(Q.columns);R["B"]=[_gb({**PB,"seed":r},Q,k.sc-b,250) for r in(1,2)];R["BM"]=[_gb({**PB,"seed":r},Q,k.m,250) for r in(1,2)];R["n"]=(len(X),len(Q))
+    # dispersion, sur des prévisions hors échantillon (blocs de dates)
+    from . import risque
+    o=np.zeros(len(Q));kd=k.d.values;c=np.searchsorted(np.quantile(kd,(.25,.5,.75)),kd)
+    for x in range(4):o[c==x]=b.values[c==x]+_gb({**PB,"seed":1},Q[c!=x],(k.sc-b)[c!=x],250).predict(Q[c==x])
+    s=np.argsort(kd,kind="stable");r=k.sc.values-o;v0=np.clip(np.polyval(np.polyfit(o,r**2,2),np.clip(o,5,60)),9,None);vol,R["vol"]=risque.volatilite(k.j.values[s],(r/np.sqrt(v0))[s],60.,60.);u=np.empty(len(s));u[s]=vol
+    R["RQ"]=risque.Risque(_disp(Q,o,u),o,k.sc.values,0,110,220,8,300);return R
+DISP=["part","usg","rg","r_stl","r_blk","r_tpm","r_ast","tpa","base","dabs","pos","n"]
+def _disp(X,p,vol):
+    import pandas as pd
+    Y=X[DISP].astype(float).reset_index(drop=True);Y["p"]=np.asarray(p,float);Y["vol"]=np.asarray(vol,float);return Y
+def dispersion(R,X,j,p):
+    "quantiles autour de la projection p finalement retenue"
+    return R["RQ"].quantiles(_disp(X,p,[R["vol"].get(z,1.) for z in j]),p)
 def prevoit(R,X,K,S):
     "score et minutes ; sans projection de Sorare, statistiques publiques seules"
     import pandas as pd
