@@ -5,6 +5,7 @@
     python nba_maj.py           mise à jour
 """
 import collections, datetime as D, json, os, pickle, sys, time, urllib.request
+from zoneinfo import ZoneInfo
 import sorare_collecte as S
 from modele import blesses, nba
 from modele.nba import ST, W, jour
@@ -175,10 +176,11 @@ def choix(mode):
     """à la demande : oui. Sinon : toutes les 3 h, et tous les quarts d'heure dès 7 h avant le premier match jusqu'au dernier de la nuit"""
     try:
         with urllib.request.urlopen(URL + "?t=%d" % time.time(), timeout=30) as f: d = json.load(f)
-        t = time.time(); dep = {jour(x).timestamp() for x in d["departs"]}; age = (t - d["maj"]) / 3600
-        go = mode or age > 2.9 or any(0 < x - t < 7 * 3600 for x in dep) and age > .15
+        t = time.time(); p = D.datetime.fromtimestamp(t, ZoneInfo("Europe/Paris")); soir = (p.hour, p.minute) >= (20, 0) or (p.hour, p.minute) < (4, 30)  # la soirée est tenue par nba_soir.py ; ici, secours s'il s'arrête
+        dep = {jour(x).timestamp() for x in d["departs"]}; age = (t - d["maj"]) / 3600
+        go = mode or age > 2.9 or any(0 < x - t < 7 * 3600 for x in dep) and age > (.45 if soir else .15)
         # tout près d'un coup d'envoi, une seconde lecture quelques minutes plus tard
-        bis = any(0 < x - t < 5400 for x in dep)
+        bis = not soir and any(0 < x - t < 5400 for x in dep)
     except Exception as e: print(e); go, bis = True, False
     print("go =", bool(go), "bis =", bis)
     with open(os.environ.get("GITHUB_OUTPUT", os.devnull), "a") as f: f.write("go=%s\nbis=%s\n" % ("1" if go else "", "1" if bis else ""))
