@@ -109,19 +109,20 @@ class Monde:
 COL=None
 def rejoue(B,garde=lambda g,v:True):
     """toutes les lignes avant-match de l'historique + l'état final"""
-    M=Monde();X=[];K=[]
+    M=Monde();X=[];K=[];nbm=collections.Counter(t for v in B["liste"].values() for t in v[2:4])
     for g,v in sorted(B["liste"].items(),key=lambda x:x[1][0]):
         L=B["feuilles"].get(g)
-        if not L or v[1]!="nba":continue
-        d=jour(v[0]);C={}
+        if not L or v[1]!="nba" or nbm[v[2]]<20 or nbm[v[3]]<20:continue  # sans le All-Star Game
+        d=jour(v[0]);C={};pr_={}
         for t,o,dom in((v[2],v[3],1),(v[3],v[2],0)):
             l=[x for x in L if x[1]==t]
             # absence connue avant le match : Sorare avait mis la projection à zéro, ou joueur pas sur la feuille
-            deh={x[0]:1. for x in l if not x[6] and not (x[4] or 0)>0}
-            C[t]=(l,o,deh)
+            pr=sum((x[4] or 0)>0 for x in l)>=7  # Sorare avait publié ses projections pour cette équipe
+            deh={x[0]:1. for x in l if (not (x[4] or 0)>0 if pr else not x[6])}
+            C[t]=(l,o,deh);pr_[t]=pr
             f,ctx=M.avant(d,t,o,dom,[(x[0],x[2]) for x in l],deh);C[t]+=(ctx,)
             for x,y in zip(l,f):
-                X.append(y);K.append(dict(g=g,d=d,t=t,o=o,p=x[0],sc=float(x[3] or 0),m=float(x[MIN] or 0) if x[6] else 0.,jo=int(bool(x[6]) and (x[MIN] or 0)>0),deh=int(x[0] in deh),so=float(x[4] or 0),st=x[5],**{"so_"+k:x[P0+i] for i,k in enumerate(ST)}))
+                X.append(y);K.append(dict(g=g,d=d,t=t,o=o,p=x[0],sc=float(x[3] or 0),m=float(x[MIN] or 0) if x[6] else 0.,jo=int(bool(x[6]) and (x[MIN] or 0)>0),pr=int(pr_[t]),deh=int(x[0] in deh),so=float(x[4] or 0),st=x[5],**{"so_"+k:x[P0+i] for i,k in enumerate(ST)}))
         for i,(t,(l,o,deh,ctx)) in enumerate(C.items()):
             a,b=(v[4],v[5]) if t==v[2] else (v[5],v[4]);M.apres(d,t,o,l,ctx,a,b)
     return M,X,K
