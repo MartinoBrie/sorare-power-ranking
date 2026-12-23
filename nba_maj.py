@@ -9,7 +9,7 @@ import sorare_collecte as S
 from modele import blesses, nba
 from modele.nba import ST, W, jour
 F, MOD, SUI = "cache/nba.json", "cache/nba_modeles.pkl", "cache/nba_suivi.json"
-URL = "https://raw.githubusercontent.com/MartinoBrie/sorare-power-ranking/donnees/nba.json"
+URL = "https://raw.githubusercontent.com/MartinoBrie/sorare-power-ranking/donnees/nba-etat.json"
 UTC = D.timezone.utc
 QJ = "query($d:ISO8601DateTime,$f:ISO8601DateTime){competitionGames(sport:NBA,fromDate:$d,toDate:$f){competition{slug} games{... on GameOfBasketball{id date statusTyped homeScore awayScore homeTeam{slug} awayTeam{slug}}}}}"
 PJ = " ".join("projected" + k for k in ("Points", "Rebounds", "Assists", "Steals", "Blocks", "Turnovers", "ThreePointsMade", "DoubleDouble", "TripleDouble"))
@@ -146,7 +146,7 @@ def choix(mode):
     """à la demande : oui. Sinon : toutes les 3 h, et tous les quarts d'heure dès 7 h avant le premier match jusqu'au dernier de la nuit"""
     try:
         with urllib.request.urlopen(URL + "?t=%d" % time.time(), timeout=30) as f: d = json.load(f)
-        t = time.time(); dep = {jour(g["date"]).timestamp() for c in d["clubs"] for g in c["games"]}; age = (t - d["maj"]) / 3600
+        t = time.time(); dep = {jour(x).timestamp() for x in d["departs"]}; age = (t - d["maj"]) / 3600
         go = mode or age > 2.9 or any(0 < x - t < 7 * 3600 for x in dep) and age > .15
         # tout près d'un coup d'envoi, une seconde lecture quelques minutes plus tard
         bis = any(0 < x - t < 5400 for x in dep)

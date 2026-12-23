@@ -6,6 +6,7 @@ MODES="$1"; mkdir -p site cache
 echo "Modes : $MODES"
 cp index.html statique/* site/
 pip install -q numpy pandas scipy scikit-learn
+cp pseudos.txt /tmp/pseudos.txt; [ -z "${SUPABASE_ACCESS_TOKEN:-}" ] || python3 -u supa.py pseudos   # galeries des comptes reliés
 python3 -u maj.py collecte $MODES
 VITE=rapide; VENTES=0
 case "$MODES" in *complet*) VITE=; VENTES=1200; rm -rf fplci; git clone -q --depth 1 https://github.com/olbauday/FPL-Core-Insights fplci;; *prix*) VENTES=300;; esac
@@ -17,5 +18,6 @@ python3 -u -m modele.affaires site/sorare-data.json || echo "  bonnes affaires i
 rm -f cache/histo.json cache/histo_liste.json cache/liste.json cache/d.pkl cache/r.pkl cache/m.pkl
 # dépôt privé pour les comptes
 FORCE=; case "$MODES" in *complet*|*galerie*) FORCE=force;; esac
-[ -z "${SUPABASE_ACCESS_TOKEN:-}" ] || python3 -u supa.py foot site/sorare-data.json $FORCE || echo "  dépôt Supabase impossible"
+python3 -u supa.py foot site/sorare-data.json $FORCE
+rm -f site/sorare-data.json   # les données ne sont plus publiques
 ls -la site cache
