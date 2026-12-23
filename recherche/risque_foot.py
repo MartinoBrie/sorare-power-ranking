@@ -11,6 +11,7 @@ F=F.sort_values("date",kind="stable");F["r"]=F.score-F.pred;print("RES prévisio
 for l in F.groupby("pos").apply(lambda t:pd.Series(dict(n=len(t),p=t.pred.mean(),s=t.score.mean(),sd=t.r.std(),q20=t.r.quantile(.2),q80=t.r.quantile(.8),q95=t.r.quantile(.95),h80=(t.score>=80).mean(),b40=(t.score<40).mean()))).round(2).to_string().split("\n"):print("RES",l)
 v0=np.polyfit(F.pred,F.r**2,2);F["z"]=F.r/np.sqrt(np.polyval(v0,F.pred.clip(35,75)).clip(30));F["vol"],_=RQ.volatilite(F.slug.values,F.z.values)
 c=F.groupby("slug").cumcount();n=F.groupby("slug").z.transform("size");h=F[n>=20].assign(h=c%2).groupby(["slug","h"]).z.std().unstack();print("RES constance, matchs pairs/impairs",len(h),round(h.corr().iloc[0,1],3))
+F["dj"]=(F.pdec*(F.pos!="Goalkeeper"));
 for q in PO:F["p_"+q[:3]]=(F.pos==q)*1.
 C=["pred","pdec","lf","la","dom","vol"]+[c for c in F if c.startswith(("k_","p_"))];X=F[C].astype(float)
 a=(F.date<"2026-08-01").values;b=~a;y=F.score.values;p=F.pred.values;print("RES appris",a.sum(),"jugé",b.sum())
@@ -32,10 +33,11 @@ for u,w in((48,52),(53,57),(58,62),(62,68)):
         for n,s in(("constants",lo),("explosifs",hi)):print("RES projetés",u,w,n,len(s),"proj",round(s.pred.mean(),1),"réel",round(s.score.mean(),1),"| 80 % annoncé",round(s.q2.mean(),1),"| 20 % annoncé",round(s.q6.mean(),1),"dépassé",round((s.score>s.q6).mean(),3),"| >=75 :",round((s.score>=75).mean(),3),"| >=90 :",round((s.score>=90).mean(),3),"| <45 :",round((s.score<45).mean(),3))
 # corrélations entre joueurs
 for n,cle in(("même équipe",["eq","gid"]),("même match",["gid"])):
-    z=E.assign(u=(E.r/E.r.std())).groupby(cle).u.agg(["sum","size",lambda x:(x**2).sum()]);z.columns=["s","n","c"];print("RES corrélation",n,round(((z.s**2-z.c).sum())/((z.n*(z.n-1)).sum()),4))
+    z=E.assign(u=(E.r/E.r.std())).groupby(cle).u.agg(["sum","size",lambda x:(x**2).sum()]);z.columns=["s","n","c"];CORR=0;print("RES corrélation",n,round(((z.s**2-z.c).sum())/((z.n*(z.n-1)).sum()),4))
+u=d[d.club&(d.comp.isin(GRANDS))&(d.date>"2025-08-01")&d.prim];w=u[u.gameStarted!=1];print("RES non titulaires",len(w),"entrés",round((w.minsPlayed>0).mean(),3),"score si entré",w.score[w.minsPlayed>0].quantile([.05,.2,.5,.8,.95]).round(1).tolist(),round(w.score[w.minsPlayed>0].mean(),1),"titulaire",len(u)-len(w))
 # ---- paliers réellement passés
 E["sem"]=E.date.dt.strftime("%G-%V");rng=np.random.default_rng(1);TG=(320,360,400,440,480);RESU={};cal=[]
-qs=E[["q%d"%i for i in range(9)]].values;pr=E.pred.values;sc=E.score.values;ps=E.pos.values;sl=E.slug.values;var=((qs[:,6]-qs[:,2])/1.683)**2;N0=0
+qs=E[["q%d"%i for i in range(9)]].values;pr=E.pred.values;sc=E.score.values;ps=E.pos.values;sl=E.slug.values;EQ=(E["eq"].astype(str)+E.gid.astype(str)).values;TH={};var=((qs[:,6]-qs[:,2])/1.683)**2;N0=0
 def compos(ix,val,mu):
     "meilleure équipe selon val, capitaine = meilleur bonus de val"
     P4=[sorted(ix[ps[ix]==q],key=lambda i:-val(i,1.))[:6] for q in PO];ex=sorted(ix[ps[ix]!="Goalkeeper"],key=lambda i:-val(i,1.))[:10];best=None
@@ -51,25 +53,28 @@ def compos(ix,val,mu):
                         break
     return best[1],best[2]
 for sem,t in E.reset_index(drop=True).groupby("sem"):
-    if len(t)<250:continue
+    if len(t)<150:continue
     I=t.index.values
-    for _ in range(50):
+    for _ in range(160):
         ix=np.concatenate([rng.choice(I[ps[I]==q],k_,replace=False) for q,k_ in zip(PO,(4,10,12,10))]);bo=dict(zip(ix,rng.choice([1.05,1.1,1.2,1.3],len(ix))))
         # capitaine : +50 % du score brut
         mk=lambda f:(lambda i,w:f(i,bo[i]) if w==1. else f(i,bo[i]+.5)-f(i,bo[i]));CA={"moyenne":mk(lambda i,m:pr[i]*m),"q20":mk(lambda i,m:qs[i,6]*m),"q80":mk(lambda i,m:qs[i,2]*m)}
-        LA=[-.03,-.02,-.01,-.005,0,.005,.01,.02,.03];eq={}
+        LA=[-.04,-.02,-.01,0,.01,.02,.04];eq={}
         for l in LA:eq[l]=compos(ix,mk(lambda i,m,l=l:pr[i]*m+l*var[i]*m*m),None)
         eq["moyenne"]=eq[0];eq["q20"]=compos(ix,CA["q20"],None);eq["q80"]=compos(ix,CA["q80"],None);re={};D={}
         for n,(L,c) in eq.items():
             if (L,c) not in D:
                 z=np.ones(1)
                 for i in L:z=np.convolve(z,RQ.pmf(qs[i],bo[i]+.5*(i==c),200))
+                g=np.arange(len(z));mu=(g*z).sum();va=((g-mu)**2*z).sum();sx=[(var[i]**.5*(bo[i]+.5*(i==c)),EQ[i]) for i in L];ex=sum(2*.107*sx[a][0]*sx[b_][0] for a in range(5) for b_ in range(a) if sx[a][1]==sx[b_][1])
+                if ex:cu=np.interp(mu+(g+.5-mu)/(1+ex/va)**.5-.5,g,z.cumsum());z=np.diff(np.concatenate([[0],cu]))
                 D[(L,c)]=(z[::-1].cumsum()[::-1],sum(sc[i]*(bo[i]+.5*(i==c)) for i in L))
         for T in TG:
             f=lambda n:D[eq[n]][0][T];o=max(LA,key=f);cal.append((f("moyenne"),D[eq["moyenne"]][1]>=T))
-            for n,q in(("moyenne","moyenne"),("score à 20 %","q20"),("score à 80 %","q80"),("vise le palier",o)):RESU.setdefault((T,n),[]).append(D[eq[q]][1]>=T)
+            for n,q in(("moyenne","moyenne"),("score à 20 %","q20"),("score à 80 %","q80"),("vise le palier",o)):RESU.setdefault((T,n),[]).append(D[eq[q]][1]>=T);TH.setdefault((T,n),[]).append(D[eq[q]][0][T])
         N0+=1
 print("RES tirages",N0)
 for T in TG:
     m=np.array(RESU[(T,"moyenne")],float);print("RES palier",T," | ".join(f"{n} {100*np.mean(RESU[(T,n)]):.1f}% ({100*np.mean(np.array(RESU[(T,n)],float)-m):+.1f} +-{100*np.std(np.array(RESU[(T,n)],float)-m)/len(m)**.5:.1f})" for n in("moyenne","score à 20 %","score à 80 %","vise le palier")))
+    print("RES   attendu par le modèle"," | ".join(f"{n} {100*np.mean(TH[(T,n)]):.1f}%" for n in("moyenne","score à 20 %","score à 80 %","vise le palier")))
 c=pd.DataFrame(cal,columns=["p","y"]).astype(float);print("RES chance annoncée/réelle",[(round(t.p.mean(),2),round(t.y.mean(),2),len(t)) for _,t in c.groupby(pd.cut(c.p,[0,.05,.1,.2,.3,.4,.5,.6,.7,.8,.9,1]))],round(time.time()-T0),"s")
