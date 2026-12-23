@@ -109,7 +109,14 @@ def calcule(B, J, G, actuel, api):
         P.append(p)
     # terrain : ce que chaque adversaire laisse marquer (100 = moyenne), en tout et par poste
     ind = {t: [round(100 * q["fp"] / M.lg["fp"])] + [round(100 * x) for x in q["pos"]] for t, q in M.E.items()}
-    clubs = [dict(s=t, n=c.get("shortName") or c["name"], im=(c.get("pictureUrl") or "").replace("https://assets.sorare.com/", ""), games=[dict(date=g[0], opp=(club.get(o) or {}).get("shortName") or o, os=o, home=h, x=ind.get(o, [100] * 4)) for g, o, h in sorted(((k, (a := L[0][1]["anyGame"])["awayTeam"]["slug"] if a["homeTeam"]["slug"] == t else a["homeTeam"]["slug"], a["homeTeam"]["slug"] == t) for k, L in E[t].items()), key=lambda x: x[0])]) for t, c in club.items() if t in E]
+    clubs = []
+    for t, c in club.items():
+        if t not in E: continue
+        gm = []
+        for (d, g), L in sorted(E[t].items()):
+            a = L[0][1]["anyGame"]; h = a["homeTeam"]["slug"] == t; o = a["awayTeam" if h else "homeTeam"]["slug"]
+            gm.append(dict(date=d, opp=(club.get(o) or {}).get("shortName") or o, os=o, home=h, x=ind.get(o, [100] * 4)))
+        clubs.append(dict(s=t, n=c.get("shortName") or c["name"], im=(c.get("pictureUrl") or "").replace("https://assets.sorare.com/", ""), games=gm))
     # suivi en conditions réelles : dernière prévision avant chaque match, comparée ensuite au vrai score
     U = json.load(open(SUI)) if os.path.exists(SUI) else {"a": {}, "f": []}
     for p in P:
