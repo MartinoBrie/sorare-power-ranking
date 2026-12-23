@@ -160,7 +160,6 @@ def main(chemin, rapide=False):
     except (OSError, ValueError): vieux = {}
     vieux.update(arch); json.dump(vieux, open("cache/compos.json", "w")); mv = d.dropna(subset=["b_market_value_eur"]).sort_values("date").groupby("slug").b_market_value_eur.last() if "b_market_value_eur" in d else {}
     json.dump({k: float(v) for k, v in dict(mv).items()}, open("cache/mv.json", "w"))
-    from . import affaires; affaires.calcule(site)
     for q in J:
         for g in q["games"]:
             for c in ("csOddsMe", "csOddsOpp", "ts", "os", "sorare"): g.pop(c, None)

@@ -8,8 +8,11 @@ cp index.html statique/* site/
 pip install -q numpy pandas scipy scikit-learn
 python3 -u maj.py collecte $MODES
 VITE=rapide; VENTES=0
-case "$MODES" in *complet*) VITE=; VENTES=900; rm -rf fplci; git clone -q --depth 1 https://github.com/olbauday/FPL-Core-Insights fplci;; *prix*) VENTES=900;; esac
+case "$MODES" in *complet*) VITE=; VENTES=1200; rm -rf fplci; git clone -q --depth 1 https://github.com/olbauday/FPL-Core-Insights fplci;; *prix*) VENTES=300;; esac
+# premier passage : assez de ventes pour couvrir d'abord toutes mes cartes
+[ -s cache/ventes2.json ] || VENTES=1200
 python3 -u -m modele.applique site/sorare-data.json $VITE
 python3 -u -m modele.ventes site/sorare-data.json $VENTES || echo "  ventes indisponibles, prix de repli absents"
+python3 -u -m modele.affaires site/sorare-data.json || echo "  bonnes affaires indisponibles"
 rm -f cache/histo.json cache/histo_liste.json cache/liste.json cache/d.pkl cache/r.pkl cache/m.pkl
 ls -la site cache
