@@ -40,7 +40,7 @@ jobs:
       - name: Données, modèle et prévisions
         if: steps.choix.outputs.go != ''
         run: |
-          pip install -q numpy pandas scikit-learn pypdf
+          pip install -q numpy pandas scikit-learn pypdf pyarrow lightgbm
           python3 supa.py pseudos
           python3 -u nba_maj.py
           bash nba_pousse.sh

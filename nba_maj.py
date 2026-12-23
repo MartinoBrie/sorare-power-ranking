@@ -6,9 +6,10 @@
 """
 import collections, datetime as D, json, os, pickle, sys, time, urllib.request
 import sorare_collecte as S
-from modele import blesses, nba
+from modele import blesses, nba, nba2
 from modele.nba import ST, W, jour
 F, MOD, SUI = "cache/nba.json", "cache/nba_modeles.pkl", "cache/nba_suivi.json"
+MOD2 = "cache/nba2_modeles.pkl"
 URL = "https://raw.githubusercontent.com/MartinoBrie/sorare-power-ranking/donnees/nba-etat.json"
 UTC = D.timezone.utc
 QJ = "query($d:ISO8601DateTime,$f:ISO8601DateTime){competitionGames(sport:NBA,fromDate:$d,toDate:$f){competition{slug} games{... on GameOfBasketball{id date statusTyped homeScore awayScore homeTeam{slug} awayTeam{slug}}}}}"
@@ -68,6 +69,15 @@ def collecte(api, B):
     return actuel, G, S.par_lots(api, QP, sorted(sl), 15, "Joueurs")
 
 
+def moteur2(B):
+    "modèle nº 2 (modele/nba2.py) : sept saisons publiques rejouées ; réappris une fois par jour"
+    t0 = time.time(); an = nba.saison(D.datetime.now(UTC)) + 1; an = range(an - 6, an + 1); nba2.telecharge("cache/pub", an); H, noms = nba2.publics("cache/pub", an)
+    T, P, tard = nba2.fusion(B, H, noms); M, X, K = nba2.rejoue(H); R = pickle.load(open(MOD2, "rb")) if os.path.exists(MOD2) else None
+    if len(T) < 30 or len(H) < 5000: raise ValueError("base publique incomplète : %d équipes, %d matchs" % (len(T), len(H)))
+    if not R or time.time() - R["t"] > 72000: R = nba2.apprend(X, K, nba2.projections(B, P, tard)); R["t"] = time.time(); pickle.dump(R, open(MOD2, "wb"))
+    print("  nouveau moteur : %d matchs dont %d pas encore publics, %d joueurs recollés, appris sur %s lignes, %d s" % (len(H), sum(r["src"] == "so" for r in H), len(P), R["n"], time.time() - t0)); return dict(M=M, T=T, P=P, R=R)
+
+
 def calcule(B, J, G, actuel, api):
     import numpy as np, pandas as pd
     t0 = time.time(); M, X, K = nba.rejoue(B); X = pd.DataFrame(X); K = pd.DataFrame(K); print("  historique rejoué en %d s" % (time.time() - t0))
@@ -79,6 +89,9 @@ def calcule(B, J, G, actuel, api):
     for j in J:
         for f in j["anyFutureGameStats"] or []:
             if f and f.get("anyGame") and f.get("anyTeam") and jour(f["anyGame"]["date"]) < now + D.timedelta(days=9): E[f["anyTeam"]["slug"]][(f["anyGame"]["date"], f["anyGame"]["id"])].append((j["slug"], f))
+    try: N2 = moteur2(B)
+    except Exception as e: N2 = None; print("  nouveau modèle indisponible, ancien utilisé :", repr(e)[:300])
+    X2, K2, S2 = [], [], []
     XX, KK, extra = [], [], {}
     try: RAP, hr = blesses.lire({j["slug"]: j["displayName"] for j in J})
     except Exception as e: RAP, hr = {}, None; print("  rapport officiel illisible :", repr(e)[:200])
@@ -100,9 +113,25 @@ def calcule(B, J, G, actuel, api):
             x, ctx = M.avant(dt, t, o, a["homeTeam"]["slug"] == t, [(s, (by[s].get("cardPositions") or [None])[0] or 0) for s, _ in L], deh)
             for (s, f), y in zip(L, x):
                 XX.append(y); KK.append(dict(g=g, t=t, d=dt, o=o, p=s, pr=int(pr), deh=int(s in deh), so=proj(f) or 0., **{"so_" + k: f[c] for c, k in zip(CP, ST)}))
-            extra[(g, t)] = sorted(((M.normal(s), s) for s in deh if M.normal(s) >= 14 and M.J[s].h and (now - M.J[s].h[-1]["d"]).days <= 16), reverse=True)  # les absences récentes : les anciennes sont déjà dans les moyennes; M.eq(t)["der"] = dt
+            extra[(g, t)] = sorted(((M.normal(s), s) for s in deh if M.normal(s) >= 14 and M.J[s].h and (now - M.J[s].h[-1]["d"]).days <= 16), reverse=True)  # les absences récentes : les anciennes sont déjà dans les moyennes
+            M.eq(t)["der"] = dt
+            if N2 and t in N2["T"] and o in N2["T"]:
+                H, Pj, te, dj = N2["M"], N2["P"], N2["T"][t], int((dt.timestamp() - 5 * 3600) // 86400) - 10957; vus = {Pj.get(s, s) for s, _ in L}; ds = [s for s, _ in L if s not in deh]
+                ab = [z for z in [Pj.get(s, s) for s in deh] + [z for z in H.effectif(te, dj) if z not in vus] if z in H.J and H.J[z].eq == te]
+                y, _ = H.avant(dj, nba.saison(dt) + 1, te, N2["T"][o], a["homeTeam"]["slug"] == t, [Pj.get(s, s) for s in ds], ab, 3 if dt.month in (5, 6) else 2)
+                for s, z in zip(ds, y):
+                    if z is not None and z["n"] >= 3:
+                        f = dict(L)[s]; X2.append(z); K2.append((g, t, s)); S2.append([(proj(f) or np.nan) if pr else np.nan] + [f[c] for c in CP])
+                H.E[te].der.append(dj)
         M.eq(t)["der"] = der
     print("  forfaits officiels pas encore vus par Sorare :", ecarts); XX = pd.DataFrame(XX); KK = pd.DataFrame(KK); XX, mi, v = nba.predit(R, XX, KK); jeux = collections.defaultdict(list)
+    if X2:
+        try:
+            K2 = pd.DataFrame(K2, columns=["g", "t", "j"]); v2, m2 = nba2.prevoit(N2["R"], pd.DataFrame(X2).astype("float32"), K2, pd.DataFrame(S2, columns=nba2.SO).astype(float)); q = {k: i for i, k in enumerate(zip(KK.g, KK.p))}; anc = np.array(v, float); v = anc.copy(); mi = np.array(mi, float); nb = 0
+            for g, p, e, m in zip(K2.g, K2.j, v2, m2):
+                i = q[(g, p)]; gros = abs(e - anc[i]) > 4; nb += gros; v[i] = (e + anc[i]) / 2 if gros else e; mi[i] = (m + mi[i]) / 2 if gros else m
+            print("  nouveau modèle : %d prévisions, écart moyen avec l'ancien %.2f, gros désaccords %d" % (len(K2), float(np.abs(v2 - np.array([anc[q[k]] for k in zip(K2.g, K2.j)])).mean()), nb))
+        except Exception as e: print("  nouveau modèle en échec, ancien utilisé :", repr(e)[:300])
     nom = lambda s: by[s]["displayName"] if s in by else s
     for i, k in enumerate(KK.itertuples()):
         if k.deh: e, m, c = 0., 0., [0.] * 7
