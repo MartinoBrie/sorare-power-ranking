@@ -12,7 +12,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
+      BZZOIRO_API_KEY: ${{ secrets.BZZOIRO_API_KEY }}
       SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
     steps:
       - uses: actions/checkout@v4
-      - run: docker run --rm -v "$PWD:/w" -w /w mcr.microsoft.com/playwright/python:v1.49.0-noble bash -c "pip install -q --break-system-packages playwright==1.49.0 && HOME=/root python3 -u recherche/ecran.py"
+      - uses: actions/cache@v4
+        with:
+          path: cache
+          key: banc5-${{ github.run_id }}
+          restore-keys: |
+            banc5-
+      - name: Prix
+        run: |
+          sed -i 's/VENTES=900/VENTES=2600/' maj.sh; time bash maj.sh prix 2>&1 | grep "^  "
+      - name: Écran
+        run: docker run --rm -v "$PWD:/w" -w /w mcr.microsoft.com/playwright/python:v1.49.0-noble bash -c "pip install -q --break-system-packages playwright==1.49.0 && HOME=/root python3 -u recherche/ecran.py"
