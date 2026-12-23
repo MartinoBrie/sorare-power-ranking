@@ -6,7 +6,7 @@
 """
 import collections, datetime as D, json, os, pickle, sys, time, urllib.request
 import sorare_collecte as S
-from modele import nba
+from modele import blesses, nba
 from modele.nba import ST, W, jour
 F, MOD, SUI = "cache/nba.json", "cache/nba_modeles.pkl", "cache/nba_suivi.json"
 URL = "https://raw.githubusercontent.com/MartinoBrie/sorare-power-ranking/donnees/nba.json"
@@ -80,12 +80,20 @@ def calcule(B, J, G, actuel, api):
         for f in j["anyFutureGameStats"] or []:
             if f and f.get("anyGame") and f.get("anyTeam") and jour(f["anyGame"]["date"]) < now + D.timedelta(days=9): E[f["anyTeam"]["slug"]][(f["anyGame"]["date"], f["anyGame"]["id"])].append((j["slug"], f))
     XX, KK, extra = [], [], {}
+    try: RAP, hr = blesses.lire({j["slug"]: j["displayName"] for j in J})
+    except Exception as e: RAP, hr = {}, None; print("  rapport officiel illisible :", repr(e)[:200])
+    print("  rapport officiel :", hr, len(RAP), "joueurs"); INC = set(); ecarts = []
     for t, gs in E.items():
         der = M.eq(t)["der"]
         for (d, g), L in sorted(gs.items()):
             a = L[0][1]["anyGame"]; o = a["awayTeam"]["slug"] if a["homeTeam"]["slug"] == t else a["homeTeam"]["slug"]; dt = jour(d)
             pr = sum((proj(f) or 0) > 0 for _, f in L) >= 7; deh = {}
             for s, f in L:
+                j_et = dt.astimezone(blesses.ET).date().isoformat(); off = RAP.get((s, j_et)); act = [(i.get("status") or "").upper() for i in by[s]["activeInjuries"] or [] if not i.get("expectedEndDate") or d < i["expectedEndDate"]]
+                if off in ("OUT", "DOUBTFUL"):
+                    if (proj(f) or 0) > 0: ecarts.append(by[s]["displayName"])
+                    deh[s] = 1.; continue
+                if off == "QUESTIONABLE" or not off and any(x in ("GTD", "QUESTIONABLE", "DTD") for x in act): INC.add((g, s))
                 b = [i for i in by[s]["activeInjuries"] or [] if (i.get("status") or "").upper() in ("OUT", "DOUBTFUL")]
                 fin = max((i["expectedEndDate"] or "9999" for i in b), default="")
                 if (not (proj(f) or 0) > 0) if pr else (fin and d[:10] < fin[:10]): deh[s] = 1.
@@ -94,13 +102,13 @@ def calcule(B, J, G, actuel, api):
                 XX.append(y); KK.append(dict(g=g, t=t, d=dt, o=o, p=s, pr=int(pr), deh=int(s in deh), so=proj(f) or 0., **{"so_" + k: f[c] for c, k in zip(CP, ST)}))
             extra[(g, t)] = sorted(((M.normal(s), s) for s in deh if M.normal(s) >= 14 and M.J[s].h and (now - M.J[s].h[-1]["d"]).days <= 16), reverse=True)  # les absences récentes : les anciennes sont déjà dans les moyennes; M.eq(t)["der"] = dt
         M.eq(t)["der"] = der
-    XX = pd.DataFrame(XX); KK = pd.DataFrame(KK); XX, mi, v = nba.predit(R, XX, KK); jeux = collections.defaultdict(list)
+    print("  forfaits officiels pas encore vus par Sorare :", ecarts); XX = pd.DataFrame(XX); KK = pd.DataFrame(KK); XX, mi, v = nba.predit(R, XX, KK); jeux = collections.defaultdict(list)
     nom = lambda s: by[s]["displayName"] if s in by else s
     for i, k in enumerate(KK.itertuples()):
         if k.deh: e, m, c = 0., 0., [0.] * 7
         else:
             e, m = float(v[i]), float(mi[i]); r = [XX["r_" + s].iloc[i] * m for s in ST]; b = sum(x * W[s] for x, s in zip(r, ST)); f = max(.5, min(1.6, e / b)) if b > 1 else 1; c = [round(x * f, 1) for x in r]
-        jeux[k.p].append(dict(id=k.g, date=k.d.strftime("%Y-%m-%dT%H:%M:%SZ"), opp=(club.get(k.o) or {}).get("shortName") or k.o, os=k.o, home=bool(XX.dom.iloc[i]), e=round(e, 1), mi=round(m, 1), mh=round(float(XX.m10.iloc[i]), 1), so=round(k.so, 1), c=c, ab=[nom(s) for n, s in extra[(k.g, k.t)] if s != k.p][:4], **({"out": 1} if k.deh else {})))
+        jeux[k.p].append(dict(id=k.g, date=k.d.strftime("%Y-%m-%dT%H:%M:%SZ"), opp=(club.get(k.o) or {}).get("shortName") or k.o, os=k.o, home=bool(XX.dom.iloc[i]), e=round(e, 1), mi=round(m, 1), mh=round(float(XX.m10.iloc[i]), 1), so=round(k.so, 1), c=c, ab=[nom(s) for n, s in extra[(k.g, k.t)] if s != k.p][:4], **({"out": 1} if k.deh else {"inc": 1} if (k.g, k.p) in INC else {})))
     P = []
     for j in J:
         c = j.get("activeClub") or {}; b = (j["activeInjuries"] or [None])[0]; gm = sorted(jeux.get(j["slug"], []), key=lambda g: g["date"])
@@ -130,7 +138,7 @@ def calcule(B, J, G, actuel, api):
     f = np.array([x[:4] for x in U["f"] if x[1] and x[2] is not None], float); sui = dict(n=len(f), e=[round(float(np.abs(f[:, i] - f[:, 3]).mean()), 2) for i in range(3)]) if len(f) > 200 else None
     st = collections.Counter(p["bl"][1] for p in P if "bl" in p); print("  statuts d'absence :", dict(st)); print("  projetés :", sum(bool(p["games"]) for p in P), "clubs", len(clubs))
     os.makedirs("sortie", exist_ok=True)
-    json.dump({"v": 1, "sport": "nba", "maj": round(time.time()), "genere": now.isoformat(), "set": actuel, "galeries": G, "players": P, "clubs": clubs, "suivi": sui}, open("sortie/nba.json", "w"), ensure_ascii=False, separators=(",", ":"))
+    json.dump({"v": 1, "sport": "nba", "maj": round(time.time()), "genere": now.isoformat(), "set": actuel, "galeries": G, "players": P, "clubs": clubs, "suivi": sui, "rapport": hr.isoformat() if hr else None}, open("sortie/nba.json", "w"), ensure_ascii=False, separators=(",", ":"))
     print("  écrit : %d Ko" % (os.path.getsize("sortie/nba.json") // 1024)); return KK, v
 
 
