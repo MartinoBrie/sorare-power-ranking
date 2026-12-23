@@ -24,7 +24,7 @@ jobs:
             banc5-
       - name: Prix
         run: |
-          sed -i 's/VENTES=900/VENTES=1300/' maj.sh; time bash maj.sh prix 2>&1 | grep "^  "
+          sed -i 's/VENTES=300/VENTES=500/' maj.sh; time bash maj.sh prix 2>&1 | grep "^  "
       - uses: actions/cache/save@v4
         if: always()
         with:
