@@ -3,7 +3,7 @@ on:
   push:
     branches: [recherche]
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: recherche
   cancel-in-progress: true
@@ -15,17 +15,5 @@ jobs:
       SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache/restore@v4
-        with:
-          path: cache
-          key: nba1-${{ github.run_id }}
-          restore-keys: nba1-
-      - run: pip install -q numpy pandas scikit-learn pypdf
-      - run: python3 -u nba_maj.py
-      - if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: cache
-          key: nba1-${{ github.run_id }}
-      - run: python3 -u recherche/nba_ctrl.py
-      - run: bash nba_pousse.sh
+      - run: pip install -q playwright && playwright install --with-deps webkit > /dev/null 2>&1
+      - run: python3 recherche/ecran_nba.py
