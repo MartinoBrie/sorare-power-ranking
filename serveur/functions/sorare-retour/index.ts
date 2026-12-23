@@ -12,8 +12,10 @@ Deno.serve(async (req) => {
     if (!r.ok || !t?.access_token) { console.error("jeton", r.status, t?.error, t?.error_description); return va("erreur"); }
     const m = (await sorare("{currentUser{slug nickname}}", {}, t.access_token)).currentUser;
     if (!m?.slug) return va("erreur");
+    const { data: avant } = await sb.from("profils").select("sorare_slug").eq("id", e.id).maybeSingle();
     const { error } = await sb.from("profils").update({ sorare_slug: m.slug, sorare_nom: m.nickname, synchro_foot: null, synchro_nba: null }).eq("id", e.id).eq("statut", "actif");
     if (error) { console.error(error); return va(error.code === "23505" ? "pris" : "erreur"); }
+    if (avant?.sorare_slug && avant.sorare_slug !== m.slug) { const F = ["foot", "nba"].map((s) => `galeries/${e.id}-${s}.gz`); await sb.storage.from("donnees").remove(F); await sb.from("fichiers").delete().in("nom", F); }
     return va("ok");
   } catch (x) { console.error(x); return va("erreur"); }
 });

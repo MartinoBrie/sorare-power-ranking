@@ -19,5 +19,7 @@ jobs:
       GH_JETON: ${{ secrets.GH_JETON }}
     steps:
       - uses: actions/checkout@v4
-      - run: pip install -q playwright && playwright install --with-deps webkit > /dev/null 2>&1
-      - run: python3 -u recherche/ecran_comptes.py
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: NOUVEAU_CODE=1 python3 -u serveur/installe.py
+      - run: python3 -u serveur/essai.py

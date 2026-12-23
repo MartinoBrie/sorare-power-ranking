@@ -15,3 +15,5 @@ import urllib.parse
 try:
     r=supa.req("https://api.sorare.com/oauth/token",urllib.parse.urlencode({"client_id":os.environ["SORARE_CLIENT_ID"].strip(),"client_secret":os.environ["SORARE_CLIENT_SECRET"].strip(),"grant_type":"client_credentials"}).encode(),"POST",{"Content-Type":"application/x-www-form-urlencoded"});print("RES identifiants Sorare valides",bool(r.get("access_token")))
 except RuntimeError as e:print("RES identifiants Sorare :",str(e)[:200])
+if os.environ.get("NOUVEAU_CODE"):
+    import secrets;supa.rest("reglages?cle=eq.code_invitation",{"valeur":"".join(secrets.choice("ABCDEFGHJKMNPQRSTUVWXYZ23456789") for _ in range(8))},"PATCH");print("RES code changé")
