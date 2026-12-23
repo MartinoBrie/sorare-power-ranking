@@ -1,5 +1,6 @@
 """Prédit le score Sorare d'un titulaire à partir de ses composantes."""
 from .base import *
+from .bzzoiro import relier as bz_relier
 from scipy.stats import poisson
 from scipy.optimize import minimize
 K = np.arange(9)
@@ -19,18 +20,20 @@ def lambdas(w, n, l, cs, csa, marge=1.1):
         return e
     _c[k] = tuple(np.exp(minimize(f, [.3, .2], method="Nelder-Mead", options={"xatol": 1e-3, "fatol": 1e-9}).x)); return _c[k]
 
-def preparer(d, p, r):
+def preparer(d, p, r, bz=None):
     d = d.copy(); d["jour"] = d.date.dt.date
     x = p.merge(r[["slug", "player_code"]], on="player_code")[["slug", "jour", "xg", "xa", "touches_opposition_box", "chances_created", "assists", "prix", "pen", "cpa"]].drop_duplicates(["slug", "jour"])
     d = d.merge(x, on=["slug", "jour"], how="left")
     d.loc[d.comp != "premier-league-gb-eng", ["xg", "xa"]] = np.nan
+    if bz is not None:   # vrais xG et xA dans les 4 championnats et les coupes d'Europe ; la FPL ne sert plus que de repli
+        d = bz_relier(d, bz); d["xg"], d["xa"] = d.xgb.fillna(d.xg), d.xab.fillna(d.xa)
     ok = d.w.notna() & d.cs.notna() & d.csa.notna()
     u = d[ok].drop_duplicates(["gid", "eq"])
     L = {(a.gid, a.eq): lambdas(a.w, a.n, a.l, a.cs, a.csa) for a in u.itertuples()}
     v = [L.get((g, e), (np.nan, np.nan)) for g, e in zip(d["gid"], d["eq"])]
     d["lf"], d["la"] = [a for a, _ in v], [b for _, b in v]
     # xG / xA approchés depuis les statistiques Sorare, pour les matchs sans donnée xG
-    j = d.xg.notna() & (d.minsPlayed > 0) & d.prim
+    j = d.xg.notna() & d.xa.notna() & (d.minsPlayed > 0) & d.prim
     d["npg"] = d.goals
     d["bco"] = d.bigChanceMissed + np.minimum(d.goals, 1)
     A = lambda t: np.column_stack([t.totalScoringAtt, t.ontargetScoringAtt, t.bigChanceMissed, t.penaltyTaken, t.goals])

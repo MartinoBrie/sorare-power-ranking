@@ -38,13 +38,19 @@ jobs:
             modele-
       - name: Score projeté et titularisations
         env:
+          BZZOIRO_API_KEY: ${{ secrets.BZZOIRO_API_KEY }}
           SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
         run: |
-          pip install -q numpy pandas scipy
+          pip install -q numpy pandas scipy scikit-learn
           git clone -q --depth 1 https://github.com/olbauday/FPL-Core-Insights fplci
           python3 -u -m modele.applique site/sorare-data.json
           python3 -u -m modele.ventes site/sorare-data.json || echo "  ventes indisponibles, prix de repli absents"
           rm -f cache/histo.json cache/histo_liste.json cache/liste.json cache/*.pkl
+      - uses: actions/cache/save@v4   # en cas d'échec, garde quand même les données déjà téléchargées
+        if: failure()
+        with:
+          path: cache
+          key: modele2-secours-${{ github.run_id }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
