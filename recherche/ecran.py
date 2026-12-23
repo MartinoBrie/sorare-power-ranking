@@ -1,17 +1,21 @@
 from playwright.sync_api import sync_playwright as P
 import base64,subprocess,os,time,shutil,json
+[shutil.copy(f,"site") for f in ["index.html"]+["statique/"+x for x in os.listdir("statique")]]
+subprocess.Popen(["python3","-m","http.server","8123","-d","site"],stderr=subprocess.DEVNULL);time.sleep(1)
 with P() as p:
     b=p.webkit.launch();c=b.new_context(**{**p.devices['iPhone 15'],'locale':'fr-FR','timezone_id':'Europe/Paris','device_scale_factor':1.5});g=c.new_page();g.set_default_timeout(8000);er=[];g.on('pageerror',lambda e:er.append(str(e)));T=lambda s:g.inner_text(s).replace('\n',' | ')
     def shot(n):t=base64.b64encode(g.screenshot(type='jpeg',quality=55)).decode();[print(f'IMG {n} '+t[i:i+4000]) for i in range(0,len(t),4000)]
-    g.goto("https://martinobrie.github.io/sorare-power-ranking/");g.wait_for_selector('.tile',timeout=60000);g.wait_for_timeout(1500);print('RES pro',T('#gsum'))
-    g.tap('.tabs a[href="#compos"]');g.select_option('#cl','premier-league-gb-eng');g.tap('#auto');g.wait_for_timeout(200);print('RES auto',T('#tot'));g.locator('.slot').nth(3).tap();g.tap('[data-ch]');g.wait_for_timeout(400)
-    if not g.locator('#plist table').count():g.tap('#vueb')
-    g.wait_for_timeout(1500);shot('w1');print('RES tableau',T('#pick table')[:500]);g.locator('#pick [data-close]').tap()
-    g.tap('.tabs a[href="#matchup"]');g.wait_for_timeout(2000);shot('w2')
-    for n in range(5):g.locator('#mnb button').nth(n).tap();g.wait_for_timeout(100);print('RES pro',n+1,T('#msum')[:40],T('#mlist')[:260])
-    print('RES europe en pro',g.evaluate("document.getElementById('mlist').textContent.match(/Champions|Europa/g)"))
-    g.locator('.mu').first.tap();g.wait_for_timeout(1200);shot('w3');g.locator('#fc [data-close]').tap()
-    g.tap('.tabs a[href="#scouting"]');g.wait_for_timeout(1500);shot('w4');g.tap('#vue');g.wait_for_timeout(400);shot('w5');print('RES scouting',T('#ssum'),T('#stb')[:200]);g.tap('#spx');g.wait_for_timeout(400);shot('w6');g.tap('#pvoir')
-    g.tap('.mo[data-v=arcade]');g.wait_for_timeout(300)
-    g.tap('.tabs a[href="#matchup"]');g.fill('#md2','2027-01-31');g.wait_for_timeout(1500);shot('w7');print('RES arcade',T('#msum'),T('#mlist')[:300]);print('RES comps',g.evaluate("[...new Set([...document.querySelectorAll('#mlist small')].map(e=>e.textContent.split(', ').slice(2).join()))]"));g.locator('.mu',has_text='Champions').first.scroll_into_view_if_needed();g.wait_for_timeout(800);shot('w8')
-    print('RES largeur',g.evaluate('document.documentElement.scrollWidth-innerWidth'),'erreurs',er)
+    deb=lambda:g.evaluate('document.documentElement.scrollWidth-innerWidth')
+    g.goto("http://localhost:8123/");g.wait_for_selector('.tile',timeout=60000);g.wait_for_timeout(1800);shot('w1');print('RES galerie',T('.sumr'),'débord',deb())
+    g.tap('#majg');g.wait_for_timeout(500);print('RES bouton sans jeton',g.locator('#gh').evaluate('d=>d.open'),T('#gh')[:200]);g.locator('#gh [data-close]').tap()
+    g.tap('.tabs a[href="#scouting"]');g.wait_for_timeout(1500);print('RES scouting',T('#ssum'));g.tap('#saf');g.wait_for_timeout(1500);shot('w2');print('RES affaires',T('#ssum'),'|',T('#slist')[:500],'débord',deb())
+    for r in('limited','rare'):
+        for s in('in','cl'):g.select_option('#sr',r);g.select_option('#ss',s);g.wait_for_timeout(200);print('RES',r,s,T('#ssum'))
+    g.select_option('#sr','limited');g.select_option('#ss','in');g.wait_for_timeout(200);g.locator('#slist .pk').first.tap();g.wait_for_timeout(1200);shot('w3');print('RES fiche',T('#fc')[:900]);g.locator('.jg').first.scroll_into_view_if_needed();g.wait_for_timeout(300);shot('w4');g.locator('#fc [data-close]').tap()
+    g.tap('#vue');g.wait_for_timeout(500);shot('w5');print('RES tableau',T('#stb')[:200],'débord',deb());g.tap('#saf');g.wait_for_timeout(300);print('RES tous',T('#ssum'))
+    for l in('laliga-es','bundesliga-de','ligue-1-fr','premier-league-gb-eng'):
+        g.tap('.tabs a[href="#compos"]');g.select_option('#cl',l);g.wait_for_timeout(150);g.tap('#auto');g.wait_for_timeout(200);print('RES compo',l,T('#tot'),'|',g.evaluate("getComputedStyle(document.getElementById('warn')).display!='none'?document.getElementById('warn').textContent:''")[:120])
+    g.select_option('#cl','ligue-1-fr');g.locator('.slot').nth(2).tap();g.wait_for_timeout(500)
+    if g.locator('#fiche[open] [data-ch]').count():g.tap('[data-ch]')
+    g.wait_for_timeout(1500);shot('w6');print('RES choix',T('#pt'),T('#plist')[:400]);g.locator('#pick [data-close]').tap();g.tap('#set');g.wait_for_timeout(400);g.locator('#mjs').scroll_into_view_if_needed();g.wait_for_timeout(300);shot('w7');print('RES maj',T('#mjs'));g.locator('#cfg [data-close]').tap()
+    g.tap('.mo[data-v=arcade]');g.tap('.tabs a[href="#galerie"]');g.wait_for_timeout(1800);shot('w8');print('RES arcade',T('.sumr'),deb());g.set_viewport_size({'width':320,'height':600});g.wait_for_timeout(300);print('RES 320 px',deb(),'erreurs',er)
