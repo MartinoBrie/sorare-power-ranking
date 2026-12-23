@@ -7,6 +7,7 @@
 import collections, datetime as D, json, os, pickle, sys, time, urllib.request
 from zoneinfo import ZoneInfo
 import sorare_collecte as S
+import paliers
 from modele import blesses, nba
 from modele.nba import ST, W, jour
 F, MOD, SUI = "cache/nba.json", "cache/nba_modeles.pkl", "cache/nba_suivi.json"
@@ -173,7 +174,7 @@ def calcule(B, J, G, actuel, api):
     f = np.array([x[:4] for x in U["f"] if x[1] and x[2] is not None], float); sui = dict(n=len(f), e=[round(float(np.abs(f[:, i] - f[:, 3]).mean()), 2) for i in range(3)]) if len(f) > 200 else None
     st = collections.Counter(p["bl"][1] for p in P if "bl" in p); print("  statuts d'absence :", dict(st)); print("  projetés :", sum(bool(p["games"]) for p in P), "clubs", len(clubs))
     os.makedirs("sortie", exist_ok=True)
-    json.dump({"v": 1, "sport": "nba", "maj": round(time.time()), "genere": now.isoformat(), "set": actuel, "galeries": G, "players": P, "clubs": clubs, "suivi": sui, "rapport": hr.isoformat() if hr else None}, open("sortie/nba.json", "w"), ensure_ascii=False, separators=(",", ":"))
+    json.dump({"v": 1, "sport": "nba", "maj": round(time.time()), "genere": now.isoformat(), "set": actuel, "galeries": G, "players": P, "clubs": clubs, "suivi": sui, "paliers": paliers.lire(api, "nba"), "rapport": hr.isoformat() if hr else None}, open("sortie/nba.json", "w"), ensure_ascii=False, separators=(",", ":"))
     print("  écrit : %d Ko" % (os.path.getsize("sortie/nba.json") // 1024)); return KK, v
 
 
