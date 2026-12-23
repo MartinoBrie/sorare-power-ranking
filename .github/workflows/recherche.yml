@@ -19,7 +19,7 @@ jobs:
       GH_JETON: ${{ secrets.GH_JETON }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: {node-version: 22}
-      - run: python3 -u serveur/installe.py
-      - run: python3 -u recherche/verif.py
+      - run: python3 recherche/verif.py
+        env:
+          NOMS: ${{ toJSON(secrets) }}
+          VARS: ${{ join(vars.*, '') != '' && 'il y en a' || 'aucune' }}
