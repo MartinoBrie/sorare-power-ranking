@@ -17,7 +17,8 @@ def rotations(D):
         if x: der[a.eq_] = (a.date, x, c)
     return pd.DataFrame(R, columns=["eq", "gid", "date", "coach", "rep", "mandat", "rot", "rot_c", "rot_n", "chg"])
 
-COL = ["f1", "f4", "f12", "d1", "d2", "hg", "m3", "m1", "champ6", "bancs", "entre", "rep", "repj", "charge", "suiv", "suiv_eu", "prec_eu", "rouge", "mandat", "rot", "rot_c", "fc", "fc_n", "n", "posn", "mvr", "conc", "place", "force", "chance", "aligne", "sorti"]
+SUIVIES = GRANDS + ["uefa-champions-league", "uefa-europa-league", "uefa-europa-conference-league"]
+COL = ["europe", "f1", "f4", "f12", "d1", "d2", "hg", "m3", "m1", "champ6", "bancs", "entre", "rep", "repj", "charge", "suiv", "suiv_eu", "prec_eu", "rouge", "mandat", "rot", "rot_c", "fc", "fc_n", "n", "posn", "mvr", "conc", "place", "force", "chance", "aligne", "sorti"]
 def tableau(d, futur=False):
     """Une ligne par joueur et par match de championnat de son club, avec ce qu'on savait avant."""
     D = d[d.club & d.prim & (d.comp != "friendlies")].sort_values("date").reset_index(drop=True); D["st"] = (D.gameStarted == 1).astype(int)
@@ -26,10 +27,10 @@ def tableau(d, futur=False):
     cal = {e: t.drop_duplicates("gid").sort_values("date")[["date", "eu"]].values for e, t in D.groupby("eq")}
     for s, t in D.groupby("slug", sort=False):
         n = len(t); g, st, m = t.banc.values.astype(bool), t.st.values, t.minsPlayed.values; co, dt, eq, ch, w0 = t.comp.values, t.date.values, t["eq"].values, t.coach.values, np.where(t.comp.isin(GRANDS), 1., .4); red = t.redCard.values; mv = t.b_market_value_eur.values if "b_market_value_eur" in t else np.full(n, np.nan); v = np.nan
-        ix = t.index.values; dom = t.comp.isin(GRANDS).values
+        ix = t.index.values; dom = t.comp.isin(GRANDS).values; but = t.comp.isin(SUIVIES).values
         for i in range(n):
             if i and mv[i - 1] == mv[i - 1]: v = mv[i - 1]
-            if not dom[i] or i < 2 or (t.date.iat[i] < pd.Timestamp("2025-09-10", tz="UTC")): continue
+            if not but[i] or i < 2 or (t.date.iat[i] < pd.Timestamp("2025-09-10", tz="UTC")): continue
             a = np.arange(max(0, i - 40), i); I = a[g[a]]; h = lambda k, u=I: ((.5 ** (np.arange(len(u))[::-1] / k) * w0[u] * st[u]).sum() + .4) / ((.5 ** (np.arange(len(u))[::-1] / k) * w0[u]).sum() + 1)
             hg = 0
             for x in g[a][::-1]:
@@ -38,12 +39,12 @@ def tableau(d, futur=False):
             c6 = a[dom[a]][-6:]; ld = a[dom[a]][-1:]; me = I[ch[I] == ch[i]]; P = a[m[a] > 0]; dj = (dt[i] - dt[a]) / np.timedelta64(1, "D"); b5 = a[-5:]
             L.append((ix[i], h(1.2), h(4), h(12), st[i - 1], st[i - 2], min(hg, 10), m[a[-3:]].mean(), m[i - 1], st[c6].mean() if len(c6) else np.nan, (g[b5] & (m[b5] == 0)).mean(), ((m[b5] > 0) & (st[b5] == 0)).mean(), (dt[i] - dt[P[-1]]) / np.timedelta64(1, "D") if len(P) else 99., m[a][dj <= 9].sum(), float(len(ld) and red[ld[0]] > 0), h(6, me) if len(me) else np.nan, len(me), len(I), v, float(eq[i - 1] == eq[i]), float(st[i - 1] and m[i - 1] < 60)))
     F = pd.DataFrame(L, columns=["ix", "f1", "f4", "f12", "d1", "d2", "hg", "m3", "m1", "champ6", "bancs", "entre", "repj", "charge", "rouge", "fc", "fc_n", "n", "mv", "aligne", "sorti"]).set_index("ix"); F["repj"] = F.repj.clip(upper=60)
-    X = D[["slug", "gid", "date", "eq", "adv", "comp", "pos", "st", "coach", "rep", "mandat", "rot", "rot_c", "chg", "lf", "la", "banc"]].join(F, how="inner"); X["posn"] = X.pos.map(POSN); X["force"] = X.lf - X.la; sv, se, pe = [], [], []
+    X = D[["slug", "gid", "date", "eq", "adv", "comp", "pos", "st", "coach", "rep", "mandat", "rot", "rot_c", "chg", "lf", "la", "banc"]].join(F, how="inner"); X["posn"] = X.pos.map(POSN); X["europe"] = (~X.comp.isin(GRANDS)).astype(float); X["force"] = X.lf - X.la; sv, se, pe = [], [], []
     for e, dd in zip(X["eq"], X.date):
         c = cal[e]; z = [(u - dd).total_seconds() / 86400 for u in c[:, 0]]; ap = [(q, w) for q, w in zip(z, c[:, 1]) if q > .3]; av = [(q, w) for q, w in zip(z, c[:, 1]) if q < -.3]
         sv.append(min(ap[0][0], 15) if ap else np.nan); se.append(ap[0][1] if ap and ap[0][0] < 5 else 0.); pe.append(av[-1][1] if av and av[-1][0] > -5 else 0.)
     X["suiv"], X["suiv_eu"], X["prec_eu"] = sv, se, pe; k = X.groupby(["gid", "eq", "pos"]); X["dispo_"] = X.f4 * (X.hg < 2); X["conc"] = k.dispo_.transform("sum") - X.dispo_; X["mvr"] = k.mv.rank(ascending=False, pct=True)
-    tp = D[D.comp.isin(GRANDS)].groupby(["eq", "gid", "pos"]).agg(q=("st", "sum"), date=("date", "first")).reset_index().sort_values("date"); tp["place"] = tp.groupby(["eq", "pos"]).q.transform(lambda s: s.shift().rolling(8, min_periods=1).mean()); X = X.merge(tp[["eq", "gid", "pos", "place"]], on=["eq", "gid", "pos"], how="left"); X["chance"] = np.nan
+    tp = D[D.comp.isin(SUIVIES)].groupby(["eq", "gid", "pos"]).agg(q=("st", "sum"), date=("date", "first")).reset_index().sort_values("date"); tp["place"] = tp.groupby(["eq", "pos"]).q.transform(lambda s: s.shift().rolling(8, min_periods=1).mean()); X = X.merge(tp[["eq", "gid", "pos", "place"]], on=["eq", "gid", "pos"], how="left"); X["chance"] = np.nan
     return X
 
 def apprend(X, graines=4):

@@ -23,20 +23,24 @@ def etude(cols, nom, mt=None, garde=False):
         if x < "2026-02": continue
         a, b = X[X.mois < x], X[X.mois == x]; O.append(pd.Series(proba(apprend(a, 2), b), index=b.index))
     Q.COL = s; return pd.concat(O)
-U = X[X.mois >= "2026-02"].copy(); y = U.st; lig = [("tout", slice(None))] + [(g, U.comp == g) for g in GRANDS]
+U = X[X.mois >= "2026-02"].copy(); y = U.st; EU = ~U.comp.isin(GRANDS); lig = [("saison championnats", (U.mois >= "2026-08") & ~EU), ("PL", (U.mois >= "2026-08") & (U.comp == GRANDS[0])), ("Liga", (U.mois >= "2026-08") & (U.comp == GRANDS[1])), ("Bund", (U.mois >= "2026-08") & (U.comp == GRANDS[2])), ("L1", (U.mois >= "2026-08") & (U.comp == GRANDS[3])), ("Europe", (U.mois >= "2026-08") & EU)]
 def note(n, p, dd=None):
     p = p.reindex(U.index).clip(.005, .995); o = []
     for l, m in lig:
         a, b = p[m], y[m]; k = a.rank(); auc = (k[b == 1].sum() - (b == 1).sum() * ((b == 1).sum() + 1) / 2) / ((b == 1).sum() * (b == 0).sum()); o.append(f"{l[:9]} Brier {((a-b)**2).mean():.4f} LL {-(b*np.log(a)+(1-b)*np.log(1-a)).mean():.4f} AUC {auc:.3f} justes {((a>.5)==b).mean():.3f}")
     print(f"RES {n:22s}", " | ".join(o), f"{time.time()-t0:.0f}s", flush=True)
-note("titulaire dernier match", U.d1.clip(.12, .82)); note("part des 6 derniers", U.champ6.fillna(.3))
-base = etude(["f1", "f4", "f12", "d1", "hg", "m3"], "x"); note("habitudes simples", base)
-sc = [c for c in COL if c not in ("rot", "rot_c", "mandat", "fc", "fc_n")]; note("sans entraîneur", etude(sc, "x")); tout = etude(COL, "x"); note("complet", tout); note("sans dispo FPL", etude([c for c in COL if c != "chance"], "x"))
-for f in (.5, 1.): note(f"complet équilibré {f}", pd.Series(equilibre(U, tout.reindex(U.index).values, f), index=U.index))
-p = pd.Series(equilibre(U, tout.reindex(U.index).values, .5), index=U.index)
-for l, m in lig[:1] + [("hors PL", U.comp != GRANDS[0])]: print("\n".join("RES " + z for z in (l + "\n" + pd.DataFrame({"p": p[m], "y": y[m]}).groupby(pd.cut(p[m], [0, .05, .1, .2, .3, .4, .5, .6, .7, .8, .9, .95, 1])).agg(n=("y", "size"), prevu=("p", "mean"), reel=("y", "mean")).round(3).to_string()).split("\n")))
-for n, m in (("avant ou après l'Europe", (U.suiv_eu > 0) | (U.prec_eu > 0)), ("semaine normale", U.rep > 5.5), ("retour d'absence", U.hg >= 2), ("entraîneur qui tourne", U.rot > U.rot.quantile(.8)), ("entraîneur stable", U.rot < U.rot.quantile(.2)), ("nouvel entraîneur", U.mandat < 5)): print("RES", n, int(m.sum()), "prévu", round(p[m].mean(), 3), "réel", round(y[m].mean(), 3), "Brier", round(((p[m] - y[m]) ** 2).mean(), 4), "habitudes simples", round(((base.reindex(U.index)[m] - y[m]) ** 2).mean(), 4))
-xi = []
-for _, t in U.assign(p=p).groupby(["gid", "eq"]):
-    if t.st.sum() >= 10: xi.append(t.nlargest(11, "p").st.sum() / min(11, t.st.sum()))
-print("RES onze probable : bons titulaires sur 11 :", round(11 * np.mean(xi), 2), "sur", len(xi), "équipes")
+note("titulaire dernier match", U.d1.clip(.12, .82)); base = etude(["f1", "f4", "f12", "d1", "hg", "m3"], "x"); note("habitudes simples", base); tout = etude(COL, "x"); note("complet", tout)
+for f in (.3, .6, 1.): note(f"équilibré {f}", pd.Series(equilibre(U, tout.reindex(U.index).values, f), index=U.index))
+if ch:   # ancien modèle Premier League, sur les mêmes matchs
+    ex = T.exemples(d, r, M0); ex["mois"] = ex.date.dt.strftime("%Y-%m"); O = []
+    for x in sorted(ex.mois.unique()):
+        a, b = ex[ex.mois < x], ex[ex.mois == x]
+        if x >= "2026-08": w = T.apprendre(T.variables_t(a[T.NOMS[:5]], a.chance), a.y.values); O.append(b.assign(o=T.predire(T.variables_t(b[T.NOMS[:5]], b.chance), w)))
+    O = pd.concat(O).merge(U.assign(n=tout.reindex(U.index))[["slug", "date", "n"]], on=["slug", "date"]); print("RES ancien modèle PL", len(O), "Brier ancien", round(((O.o - O.y) ** 2).mean(), 4), "nouveau", round(((O.n - O.y) ** 2).mean(), 4))
+p = tout.reindex(U.index); m = U.mois >= "2026-08"
+print("\n".join("RES " + z for z in pd.DataFrame({"p": p[m], "y": y[m]}).groupby(pd.cut(p[m], [0, .05, .2, .4, .6, .8, .9, 1])).agg(n=("y", "size"), prevu=("p", "mean"), reel=("y", "mean")).round(3).to_string().split("\n")))
+xi = {}
+for (g_, e_), t in U.assign(p=p)[m].groupby(["gid", "eq"]):
+    if t.st.sum() == 11: xi.setdefault(t.comp.iloc[0], []).append(t.nlargest(11, "p").st.sum())
+print("RES onze probable, bons titulaires sur 11 :", {k: (round(np.mean(v), 2), len(v)) for k, v in xi.items()})
+z = U.assign(p=p)[m]; z = z[(z.p >= .6)]; print("RES filtre 60 % : vraiment titulaires", z.groupby("comp").st.mean().round(3).to_dict()); print("RES titulaires gardés", U.assign(p=p)[m & (y == 1)].groupby("comp").p.apply(lambda v: (v >= .6).mean()).round(3).to_dict())
