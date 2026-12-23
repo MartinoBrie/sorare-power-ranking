@@ -15,4 +15,10 @@ jobs:
       SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -u recherche/paliers.py
+      - uses: actions/cache/restore@v4
+        with:
+          path: cache
+          key: modele2-${{ github.run_id }}
+          restore-keys: modele2-
+      - run: git clone -q --depth 1 https://github.com/olbauday/FPL-Core-Insights fplci && pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
+      - run: python3 -u recherche/fiable_foot.py
