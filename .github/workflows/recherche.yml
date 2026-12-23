@@ -10,14 +10,15 @@ concurrency:
 jobs:
   essai:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     env:
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
-      SORARE_CLIENT_ID: ${{ secrets.SORARE_CLIENT_ID }}
-      SORARE_CLIENT_SECRET: ${{ secrets.SORARE_CLIENT_SECRET }}
-      GH_JETON: ${{ secrets.GH_JETON }}
     steps:
       - uses: actions/checkout@v4
-      - run: pip install -q playwright && playwright install --with-deps webkit > /dev/null 2>&1
-      - run: python3 -u recherche/ecran_live.py
+      - uses: actions/cache/restore@v4
+        with:
+          path: cache
+          key: nba1-${{ github.run_id }}
+          restore-keys: nba1-
+      - run: pip install -q numpy pandas scikit-learn pyarrow lightgbm
+      - run: python3 -u recherche/nba2_test.py
