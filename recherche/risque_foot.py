@@ -1,7 +1,7 @@
 import sys,warnings,time,pickle,os;warnings.filterwarnings("ignore");sys.path.insert(0,".")
 from modele.score import *
 from modele import risque as RQ
-T0=time.time();d=pickle.load(open("cache/etat.pkl","rb"))[0];MO0="2025-11";print("RES lignes",len(d),d.date.min(),d.date.max())
+T0=time.time();d=pickle.load(open("cache/etat.pkl","rb"))[0];MO0="2026-01";print("RES lignes",len(d),d.date.min(),d.date.max())
 def garde(V):V=V[V.prim&V.comp.isin(GRANDS)&(V.gameStarted==1)&(V.date>"2025-08-01")&V.lf.notna()].sort_values("date").copy();V["mois"]=V.date.dt.strftime("%Y-%m");return V.set_index(["slug","gid"],drop=False).rename_axis(["s_","g_"])
 def marche(V,f):return pd.concat([f(V[V.mois<x],V[V.mois==x]) for x in sorted(V.mois.unique()) if x>=MO0])
 REF=marche(garde(variables(d,ajuste=True)),lambda a,b:mecanique(a,b,**CFG));dc=d[d.club&(d.comp!="friendlies")];eff=effets(contexte(dc),pd.Timestamp("2026-01-01",tz="UTC"))
