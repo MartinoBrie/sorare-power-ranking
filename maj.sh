@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Collecte, calculs, prix de repli : tout ce qu'il faut pour fabriquer le dossier site/
+set -euo pipefail
+MODES="$1"; mkdir -p site cache
+[ -s cache/brut.json ] && [ -s cache/etat.pkl ] || MODES=complet
+echo "Modes : $MODES"
+cp index.html statique/* site/
+pip install -q numpy pandas scipy scikit-learn
+python3 -u maj.py collecte $MODES
+VITE=rapide; VENTES=0
+case "$MODES" in *complet*) VITE=; VENTES=900; rm -rf fplci; git clone -q --depth 1 https://github.com/olbauday/FPL-Core-Insights fplci;; *prix*) VENTES=900;; esac
+python3 -u -m modele.applique site/sorare-data.json $VITE
+python3 -u -m modele.ventes site/sorare-data.json $VENTES || echo "  ventes indisponibles, prix de repli absents"
+rm -f cache/histo.json cache/histo_liste.json cache/liste.json cache/d.pkl cache/r.pkl cache/m.pkl
+ls -la site cache

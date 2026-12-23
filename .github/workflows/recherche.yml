@@ -23,6 +23,14 @@ jobs:
           restore-keys: |
             banc4-
             modele-
-      - run: git clone -q --depth 1 https://github.com/olbauday/FPL-Core-Insights fplci && pip install -q numpy pandas scipy scikit-learn
-      - name: Sonde
-        run: python3 -u recherche/essai_titu.py
+      - name: Nuit
+        run: |
+          rm -f cache/bz.json; time bash maj.sh complet 2>&1 | grep -v "Derniers matchs\|Joueurs :\|effectif"
+          python3 recherche/verif.py nuit; cp site/sorare-data.json /tmp/nuit.json
+      - uses: actions/cache/save@v4
+        with:
+          path: cache
+          key: banc5-${{ github.run_id }}
+      - name: Partielles
+        run: |
+          for m in "galerie" "prix" "matchs"; do echo "RES ==== $m"; time bash maj.sh "$m" 2>&1 | grep -v "Prix :\|Joueurs :" | grep "^  \|Error\|Trace\|^Modes"; python3 recherche/verif.py "$m"; done

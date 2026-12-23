@@ -4,12 +4,12 @@ Usage : python -m modele.applique site/sorare-data.json
 Données : API Sorare, Fantasy Premier League, et FPL Core Insights (https://github.com/olbauday/FPL-Core-Insights) pour les xG / xA.
 En cas d'erreur le programme s'arrête et le site garde sa dernière version.
 """
-import json, sys, time, urllib.request, warnings
+import json, os, pickle, sys, time, urllib.request, warnings
 warnings.filterwarnings("ignore")
 from . import bzzoiro
 from .modele import *
 from . import score as SC
-from . import titulaire as T
+from . import titulaire as T, titu
 from .historique import charger
 PL = GRANDS[0]
 
@@ -35,7 +35,26 @@ def bilan(t):
     return o
 
 
-def main(chemin):
+class Chances:
+    """Disponibilité annoncée, de 0 à 100 ; vide quand on ne sait rien."""
+    def __init__(self, passe, code, direct, J, compos):
+        self.p, self.gw, self.saison = passe; self.code, self.d, self.J = code, direct, {q["s"]: q for q in J}; self.t = pd.Timestamp.now(tz="UTC"); self.bz = {}
+        for x in compos: self.bz.update({s: v for s, v in x["abs"].items()})
+    def passe(self, s, t, comp):
+        k = t.date(); return self.p.get((self.code.get(s), self.saison.get(k), self.gw.get(k)), np.nan) if comp == PL else np.nan
+    def absent(self, s, t):
+        q, loin = self.J.get(s, {}), (t - self.t).total_seconds() > 12 * 86400; b = self.bz.get(s)
+        if q.get("abs"): return not (pd.Timestamp(q["absf"]) < t if q.get("absf") else loin)
+        return bool(b) and not loin and "doubt" not in b[0].lower()
+    def __call__(self, s, t):
+        c = self.code.get(s); q = self.J.get(s, {}); proche = (t - self.t).total_seconds() < 10 * 86400
+        if q.get("lg") == PL and c in self.d.index:
+            v = self.d.loc[c]; return 0. if v.status == "u" else float(v.chance) if proche else np.nan
+        if self.absent(s, t): return 0.
+        return 50. if proche and "doubt" in (self.bz.get(s) or [""])[0].lower() else np.nan
+
+
+def main(chemin, rapide=False):
     site = json.load(open(chemin)); J = site["players"]; gal = site.get("galeries") or [{"cards": site["cards"]}]
     lg = {p["s"]: p["lg"] for p in J}; prim = {p["s"]: p["pos"] for p in J}; POS = set(PO)
     voulus, longs = set(), set()
@@ -46,12 +65,17 @@ def main(chemin):
         if c["p"] in lg and c["pos"] and (c["r"] != "common" or lg[c["p"]] in GRANDS):
             voulus.add((c["p"], c["pos"][0]))
             if lg[c["p"]] in GRANDS: longs.add((c["p"], c["pos"][0]))
-    voulus = {v for v in voulus if v[1] in POS}; H = charger(voulus, {v for v in longs if v[1] in POS})
-    liste = [{"cle": k, "slug": e["slug"], "prim": k == "%s|%s" % (e["slug"], prim.get(e["slug"])), "displayName": e.get("displayName", e["slug"]), "scores": list(e["m"].values())} for k, e in H.items() if tuple(k.split("|")) in voulus]
-    json.dump(liste, open("cache/liste.json", "w"))
-    d = sorare("cache/liste.json"); p, M0 = fpl(); r = relier(d, p); d, *_ = preparer(d, p, r, bzzoiro.charger()); d.to_pickle("cache/d.pkl"); r.to_pickle("cache/r.pkl"); M0.to_pickle("cache/m.pkl")
-    code = r.set_index("slug").player_code; prix = p.sort_values("jour").groupby("player_code").prix.last()
-    print("  joueurs + postes :", len(liste), "| reliés à la FPL :", len(r), "| dernier match :", d[d.minsPlayed > 0].date.max(), "| dernier xG :", p.jour.max())
+    voulus = {v for v in voulus if v[1] in POS}
+    if rapide:   # l'historique ne change qu'une fois par jour : on reprend celui de la nuit
+        d, r, prix, passe = pickle.load(open("cache/etat.pkl", "rb")); code = r.set_index("slug").player_code; print("  historique de la nuit :", len(d), "lignes")
+    else:
+        H = charger(voulus, {v for v in longs if v[1] in POS})
+        liste = [{"cle": k, "slug": e["slug"], "prim": k == "%s|%s" % (e["slug"], prim.get(e["slug"])), "displayName": e.get("displayName", e["slug"]), "scores": list(e["m"].values())} for k, e in H.items() if tuple(k.split("|")) in voulus]
+        json.dump(liste, open("cache/liste.json", "w"))
+        d = sorare("cache/liste.json"); p, M0 = fpl(); r = relier(d, p); d, *_ = preparer(d, p, r, bzzoiro.charger()); d["coach"] = bzzoiro.entraineurs(d)
+        code = r.set_index("slug").player_code; prix = p.sort_values("jour").groupby("player_code").prix.last(); g = M0.groupby("jour").agg(gw=("gw", lambda x: x.mode()[0]), saison=("saison", "first"))
+        passe = (chances().set_index(["player_code", "saison", "gw"]).chance.to_dict(), g.gw.to_dict(), g.saison.to_dict()); pickle.dump((d, r, prix, passe), open("cache/etat.pkl", "wb"))
+        print("  joueurs + postes :", len(liste), "| reliés à la FPL :", len(r), "| dernier match :", d[d.minsPlayed > 0].date.max(), "| dernier xG :", p.jour.max())
     # --- score projeté
     demain = pd.Timestamp.now(tz="UTC") + pd.Timedelta(days=1); F = d.groupby("j").tail(1).copy()
     F[["goals", "goalAssist", "aa", "score", "autre_pos", "neg_dec"]] = 0.0
@@ -76,7 +100,7 @@ def main(chemin):
     for c in site.get("clubs") or []:
         for g in c["games"]:
             x, g["s"] = buts(g); g["x"] = [round(float(v), 2) for v in x]
-            for k in ("w", "d", "l", "csOddsMe", "csOddsOpp", "ts", "os"): g.pop(k, None)
+            for k in ("w", "d", "l", "csOddsMe", "csOddsOpp"): g.pop(k, None)
     v = [y for c in site.get("clubs") or [] for g in c["games"] if g["cp"] in GRANDS for y in g["x"]]
     site["buts"] = round(float(np.mean(v)), 3) if v else MOY; print("  clubs :", len(site.get("clubs") or []), "| buts attendus en moyenne :", site["buts"])
     L, ou, LW = [], [], []
@@ -108,23 +132,40 @@ def main(chemin):
     # --- moyennes par poste
     G = {k: t for k, t in d.groupby("j", sort=False)}
     for q in J: q["pf"] = {po: bilan(G["%s|%s" % (q["s"], po)]) for po in par.get(q["s"], []) if "%s|%s" % (q["s"], po) in G}
-    # --- titularisations : Premier League seulement
-    ex = T.exemples(d, r, M0); b = T.apprendre(T.variables_t(ex[T.NOMS[:5]], ex.chance), ex.y.values); live = fpl_direct(); n = off = 0
-    print("  titularisations : %d exemples" % len(ex), dict(zip(["base"] + T.NOMS, b.round(2))))
+    # --- titularisations
+    eqs = {c["s"] for c in site.get("clubs") or []}; eff = {}
     for q in J:
-        q["start"], q["src"] = None, None
-        for g in q["games"]:   # pourcentage officiel de Sorare, prioritaire dès que l'API le donne (vide depuis le 14/09/2026)
-            if g.get("start") is None: g.pop("start", None)
-            else: off += 1
-        if q["lg"] != PL or q["s"] not in code.index or code[q["s"]] not in live.index: continue
-        v = live.loc[code[q["s"]]]; t = G.get("%s|%s" % (q["s"], q["pos"])); s_ = T.etat(t) if t is not None else None
-        if s_ is None: continue
-        q["start"] = 0 if v.chance == 0 else int(round(100 * float(T.predire(T.variables_t([s_], [v.chance]), b)[0]))); q["src"] = "fpl"; n += 1
-        q["abs"] = {"s": "Suspendu", "i": "Blessé"}.get(v.status, "Indisponible") if v.chance == 0 else None
-        if v.chance < 100: q["dispo"] = int(v.chance)
+        ts = [g["ts"] for g in q["games"] if g.get("ts") in eqs]
+        if q["lg"] in GRANDS and ts: eff[q["s"]] = ts[0]
+    u = d.dropna(subset=["bt"]).sort_values("date"); bt = {int(v): k for k, v in u.groupby("eq").bt.last().items() if k in eqs}; bp = {int(v): k for k, v in d.dropna(subset=["bp"]).drop_duplicates("slug").set_index("slug").bp.items()}
+    compos = bzzoiro.prochains(bt, bp); ch = Chances(passe, code.to_dict(), fpl_direct(), J, compos); cle = lambda e, t: (e, str(t)[:10])
+    S = titu.previsions(d, site.get("clubs") or [], eff, ch, {x["eq"]: x["coach"] for x in compos if x["coach"]}); S = {(s_, e_, t[:10]): v for (s_, e_, t), v in S.items()}; CO = {cle(x["eq"], x["date"]): x for x in compos}; n = off = 0; arch = {}
+    for q in J:
+        q["start"], q["src"] = None, None; q.pop("dispo", None)
+        for g in q["games"]:   # le pourcentage officiel de Sorare reste prioritaire dès que l'API le donne (vide depuis le 14/09/2026)
+            for c in ("of", "xi"): g.pop(c, None)
+            if g.get("sorare") is not None: g["start"] = g["sorare"]; off += 1; continue
+            g.pop("start", None); v = S.get((q["s"], g.get("ts"), g["date"][:10])); x = CO.get(cle(g.get("ts"), g["date"]))
+            if v is None: continue
+            g["start"] = int(round(100 * v)); n += 1
+            if x and x["nxi"] >= 11:
+                if x["statut"] == "confirmed" and len(x["xi"]) >= 9: g["start"], g["of"] = (100 if q["s"] in x["xi"] else 0), 1
+                elif x["statut"] == "predicted": g["xi"] = int(q["s"] in x["xi"]); arch.setdefault("%s|%s" % cle(x["eq"], x["date"]), {})[q["s"]] = [round(v, 3), g["xi"]]
+        if q["s"] in ch.bz and not q.get("abs") and "doubt" not in ch.bz[q["s"]][0].lower(): q["abs"] = "Suspendu" if "suspen" in " ".join(ch.bz[q["s"]]).lower() else "Blessé" if "injur" in ch.bz[q["s"]][0].lower() else "Indisponible"
+        if q["lg"] == PL and code.get(q["s"]) in ch.d.index:
+            w = ch.d.loc[code[q["s"]]]
+            if w.chance == 0: q["abs"] = q.get("abs") or {"s": "Suspendu", "i": "Blessé"}.get(w.status, "Indisponible")
+            elif w.chance < 100: q["dispo"] = int(w.chance)
+    try: vieux = json.load(open("cache/compos.json"))   # gardé pour mesurer plus tard qui voit le plus juste : nous ou Bzzoiro
+    except (OSError, ValueError): vieux = {}
+    vieux.update(arch); json.dump(vieux, open("cache/compos.json", "w")); mv = d.dropna(subset=["b_market_value_eur"]).sort_values("date").groupby("slug").b_market_value_eur.last() if "b_market_value_eur" in d else {}
+    json.dump({k: float(v) for k, v in dict(mv).items()}, open("cache/mv.json", "w"))
+    from . import affaires; affaires.calcule(site)
     for q in J:
         for g in q["games"]:
-            for c in ("csOddsMe", "csOddsOpp", "ts", "os"): g.pop(c, None)
+            for c in ("csOddsMe", "csOddsOpp", "ts", "os", "sorare"): g.pop(c, None)
+    for c in site.get("clubs") or []:
+        for g in c["games"]: g.pop("ts", None); g.pop("os", None)
     site["modele"] = {"matchs": int(len(A)), "date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     json.dump(site, open(chemin, "w", encoding="utf8"), ensure_ascii=False)
     print("  prévisions :", len(e), "| moyenne", e.mean().round(1), "|", pd.Series([s for *_, s in ou]).value_counts().to_dict(), "| titularisations connues :", n, "| dont données par Sorare, par match :", off)
@@ -137,4 +178,4 @@ def main(chemin):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(sys.argv[1], "rapide" in sys.argv[2:])

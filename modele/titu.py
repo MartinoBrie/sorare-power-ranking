@@ -19,15 +19,17 @@ def rotations(D):
 
 SUIVIES = GRANDS + ["uefa-champions-league", "uefa-europa-league", "uefa-europa-conference-league"]
 COL = ["europe", "f1", "f4", "f12", "d1", "d2", "hg", "m3", "m1", "champ6", "bancs", "entre", "rep", "repj", "charge", "suiv", "suiv_eu", "prec_eu", "rouge", "mandat", "rot", "rot_c", "fc", "fc_n", "n", "posn", "mvr", "conc", "place", "force", "chance", "aligne", "sorti"]
-def tableau(d, futur=False):
+def tableau(d, futur=False, agenda=None):
     """Une ligne par joueur et par match de championnat de son club, avec ce qu'on savait avant."""
     D = d[d.club & d.prim & (d.comp != "friendlies")].sort_values("date").reset_index(drop=True); D["st"] = (D.gameStarted == 1).astype(int)
     if "coach" not in D: D["coach"] = None
     R = rotations(D); D = D.merge(R.drop(columns=["date", "coach"]), on=["eq", "gid"], how="left"); D["eu"] = D.comp.str.startswith("uefa").astype(float); L = []
     cal = {e: t.drop_duplicates("gid").sort_values("date")[["date", "eu"]].values for e, t in D.groupby("eq")}
+    for e, x in (agenda or {}).items():   # matchs déjà programmés
+        if e in cal: cal[e] = np.array(sorted({(pd.Timestamp(a), float(b)) for a, b in [*map(tuple, cal[e]), *x]}), dtype=object)
     for s, t in D.groupby("slug", sort=False):
         n = len(t); g, st, m = t.banc.values.astype(bool), t.st.values, t.minsPlayed.values; co, dt, eq, ch, w0 = t.comp.values, t.date.values, t["eq"].values, t.coach.values, np.where(t.comp.isin(GRANDS), 1., .4); red = t.redCard.values; mv = t.b_market_value_eur.values if "b_market_value_eur" in t else np.full(n, np.nan); v = np.nan
-        ix = t.index.values; dom = t.comp.isin(GRANDS).values; but = t.comp.isin(SUIVIES).values
+        ix = t.index.values; dom = t.comp.isin(GRANDS).values; but = t.comp.isin(SUIVIES).values if not futur else t.gid.astype(str).str.startswith("F|").values
         for i in range(n):
             if i and mv[i - 1] == mv[i - 1]: v = mv[i - 1]
             if not but[i] or i < 2 or (t.date.iat[i] < pd.Timestamp("2025-09-10", tz="UTC")): continue
@@ -43,7 +45,9 @@ def tableau(d, futur=False):
     for e, dd in zip(X["eq"], X.date):
         c = cal[e]; z = [(u - dd).total_seconds() / 86400 for u in c[:, 0]]; ap = [(q, w) for q, w in zip(z, c[:, 1]) if q > .3]; av = [(q, w) for q, w in zip(z, c[:, 1]) if q < -.3]
         sv.append(min(ap[0][0], 15) if ap else np.nan); se.append(ap[0][1] if ap and ap[0][0] < 5 else 0.); pe.append(av[-1][1] if av and av[-1][0] > -5 else 0.)
-    X["suiv"], X["suiv_eu"], X["prec_eu"] = sv, se, pe; k = X.groupby(["gid", "eq", "pos"]); X["dispo_"] = X.f4 * (X.hg < 2); X["conc"] = k.dispo_.transform("sum") - X.dispo_; X["mvr"] = k.mv.rank(ascending=False, pct=True)
+    X["suiv"], X["suiv_eu"], X["prec_eu"] = sv, se, pe
+    if futur: X["rep"] = [min([-q for q in ((u - dd).total_seconds() / 86400 for u in cal[e][:, 0]) if q < -.3], default=30.) for e, dd in zip(X["eq"], X.date)]; X["rep"] = X.rep.clip(upper=30)
+    k = X.groupby(["gid", "eq", "pos"]); X["dispo_"] = X.f4 * (X.hg < 2); X["conc"] = k.dispo_.transform("sum") - X.dispo_; X["mvr"] = k.mv.rank(ascending=False, pct=True)
     tp = D[D.comp.isin(SUIVIES)].groupby(["eq", "gid", "pos"]).agg(q=("st", "sum"), date=("date", "first")).reset_index().sort_values("date"); tp["place"] = tp.groupby(["eq", "pos"]).q.transform(lambda s: s.shift().rolling(8, min_periods=1).mean()); X = X.merge(tp[["eq", "gid", "pos", "place"]], on=["eq", "gid", "pos"], how="left"); X["chance"] = np.nan
     return X
 
@@ -65,3 +69,20 @@ def equilibre(X, p, force=1.):
                 z = (lo + hi) / 2; lo, hi = (z, hi) if (1 / (1 + np.exp(-l[u] - z))).sum() < b else (lo, z)
             out[u] = 1 / (1 + np.exp(-l[u] - force * z))
     return out
+
+def previsions(d, clubs, effectif, chance, coachs, n=3, jours=24):
+    """{(joueur, équipe, date): chance} pour les prochains matchs. effectif : {joueur: équipe}, chance(joueur, date) : 0 à 100 ou vide."""
+    X = tableau(d); X["chance"] = [chance.passe(s, t, c) for s, t, c in zip(X.slug, X.date, X.comp)]; M = apprend(X); print("  titularisations : %d exemples" % len(X))
+    D = d[d.club & d.prim & (d.comp != "friendlies")]; der = D.sort_values("date").groupby("slug").tail(1).set_index("slug", drop=False); fin = pd.Timestamp.now(tz="UTC") + pd.Timedelta(days=jours); S = {}
+    G = {c["s"]: [g for g in c["games"] if g["cp"] in SUIVIES and pd.Timestamp(g["date"]) < fin][:n] for c in clubs}; agenda = {c["s"]: [(g["date"], float(g["cp"].startswith("uefa"))) for g in c["games"]] for c in clubs}
+    dc = D.sort_values("date").dropna(subset=["coach"]).groupby("eq").coach.last().to_dict() if "coach" in D else {}
+    for k in range(n):
+        F = []
+        for s, e in effectif.items():
+            if s not in der.index or len(G.get(e, [])) <= k: continue
+            g = G[e][k]; z = der.loc[s].copy(); z["date"], z["gid"], z["eq"], z["adv"], z["comp"], z["dom"] = pd.Timestamp(g["date"]), "F|%s|%d" % (e, k), e, g["os"], g["cp"], int(g["home"]); z["lf"], z["la"] = g.get("x") or (MOY, MOY); z["gameStarted"], z["minsPlayed"], z["banc"], z["redCard"], z["coach"] = 0, 0, True, 0, coachs.get(e) or dc.get(e); F.append(z)
+        if not F: continue
+        F = pd.DataFrame(F); Y = tableau(pd.concat([D[D.slug.isin(F.slug) | D["eq"].isin(F["eq"])], F.astype({c: D[c].dtype for c in ("gameStarted", "minsPlayed", "redCard", "dom") if c in D})], ignore_index=True), True, agenda); Y["chance"] = [chance(s, t) for s, t in zip(Y.slug, Y.date)]; p = proba(M, Y); p = np.where(Y.chance == 0, np.minimum(p, .01), p)
+        q = equilibre(Y, p); q = np.where(Y.chance == 0, np.minimum(q, .01), q); S.update({(s, e, t.strftime("%Y-%m-%dT%H:%M")): float(v) for s, e, t, v in zip(Y.slug, Y["eq"], Y.date, q)})
+        if k == 0: print("  prochain match : %d joueurs, %d équipes, total moyen %.1f titulaires" % (len(Y), Y["eq"].nunique(), q.sum() / Y["eq"].nunique()))
+    return S
