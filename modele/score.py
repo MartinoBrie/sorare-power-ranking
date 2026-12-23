@@ -1,10 +1,9 @@
 """Score projeté : niveau du joueur en club, débarrassé de la chance, puis simulation de tous les scores possibles du match."""
 from .modele import *
-from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.linear_model import PoissonRegressor
 EUROPE = ("uefa-champions-league", "uefa-europa-league", "uefa-europa-conference-league", "uefa-conference-league")
-ING = ["touches", "accurate_pass", "accurate_long_balls", "accurate_cross", "won_contest", "duel_won", "duel_lost", "aerial_won", "won_tackle", "total_clearance", "interception", "ball_recovery", "possession_lost", "was_fouled", "fouls", "big_chance_created", "outfielder_block", "accurate_opposition_half_passes", "progressive_ball_carries_count", "saves", "goals_prevented", "rating"]
-REG = dict(kb=8, ingr=True, vieux=.5, autre=.7, euro=1.0, hx=20, kx=6, kaa=6, ep=.8, eliss=1.0, kopp=60, hopp=150, gbm=True)
+REG = dict(autre=.7, euro=1.0, hx=20, kx=6, kaa=4, eliss=1.0, mix=.5, kopp=60, hopp=150)
+PART = .65   # poids de la simulation face au premier modèle (joueurs de champ)
 
 def ridge(X, y, w=None, l=20.):
     """Régression régularisée, constante libre ; renvoie une fonction."""
@@ -38,7 +37,7 @@ def etats(d, eff, autre=.7, euro=1.0, hx=20, ajuste="tout", **_):
     if ajuste == "cotes": X[:, 3:] = 0
     d["aaj"] = d.aa - (B * X).sum(1) * (ajuste != "rien"); d["sj"] = d.aaj
     d["pds"] = np.where(d.comp.isin(GRANDS), 1., np.where(d.comp.isin(EUROPE), euro, autre)); R = []
-    ING_ = [c for c in ING if "b_" + c in d]; MB = d[["b_" + c for c in ING_]].values.astype(float) if ING_ else None; mv = np.log(d.b_market_value_eur.where(d.b_market_value_eur > 0)).values if ING_ else None
+    mv = np.log(d.b_market_value_eur.where(d.b_market_value_eur > 0)).values if "b_market_value_eur" in d else np.full(len(d), np.nan)
     for j, t in d.groupby("j", sort=False):
         ix = t.index.values; mn, st, aaj, w0, eq = t.minsPlayed.values, t.gameStarted.values, t.aaj.values, t.pds.values, t.eq.values if False else t["eq"].values
         xg = np.where(t.xg.isna(), t.xgs, t.xg); xa = np.where(t.xa.isna(), t.xas, t.xa); pen, sot, tir = t.penaltyTaken.values, t.ontargetScoringAtt.values, t.totalScoringAtt.values; cx = np.nan_to_num(t.lf.values / MOY, nan=1.); aut, neg, sc, jo, aa = t.autre_pos.values, t.neg_dec.values, t.score.values, t.date.values, t.aa.values
@@ -51,16 +50,14 @@ def etats(d, eff, autre=.7, euro=1.0, hx=20, ajuste="tout", **_):
                 k = h(len(P), hx) * w0[P]; f[n] = (k * y[P]).sum(); f[n + "_e"] = (k * mn[P] / 90 * cx[P]).sum()
             for m in (6, 20, 45):
                 k = h(len(S), m) * w0[S]; f[f"aa{m}"] = (k * aaj[S]).sum(); f[f"aa{m}_e"] = k.sum()
-            if ING_:
-                Y = MB[ix[S]]; k = (h(len(S), 20) * w0[S])[:, None] * ~np.isnan(Y); e = k.sum(0); Y = (k * np.nan_to_num(Y)).sum(0); f.update({"b_" + c: Y[u] for u, c in enumerate(ING_)}); f.update({"be_" + c: e[u] for u, c in enumerate(ING_)})
-                v = mv[ix[P]]; v = v[~np.isnan(v)]; f["mv"] = v[-1] if len(v) else np.nan
+            v = mv[ix[P]]; v = v[~np.isnan(v)]; f["mv"] = v[-1] if len(v) else np.nan
             k = h(len(U), 15) * w0[U]; f["sub"], f["sub_e"] = (k * aaj[U]).sum(), k.sum(); f["sub_m"] = (k * mn[U]).sum() / k.sum() if len(U) else 20.
             k = h(len(P), 25) * w0[P]; f["pen"], f["sot"], f["shot"], f["vol_e"] = (k * pen[P]).sum(), (k * sot[P]).sum(), (k * tir[P]).sum(), (k * mn[P] / 90).sum()
             k = h(len(P), 40) * w0[P]; f["aut"], f["neg"], f["aut_e"] = (k * aut[P]).sum(), (k * neg[P]).sum(), (k * mn[P] / 90).sum()
             k = h(len(S), 8); f["min_s"] = ((k * mn[S]).sum() + 3 * 78) / (k.sum() + 3)
             D = np.arange(max(0, i - 10), i); f["part"] = (st[D] == 1).mean(); f["part3"] = (st[D[-3:]] == 1).mean()
             f["n"], f["repos"] = len(S), min((jo[i] - jo[P[-1]]) / np.timedelta64(1, "D"), 60); f["ici"] = (w0[P] * (eq[P] == eq[i])).sum()
-            f["l5"], f["l15"] = sc[P[-5:]].mean(), sc[P[-15:]].mean(); f["sd"] = aa[S[-20:]].std() if len(S) > 4 else np.nan
+            f["l5"], f["l15"] = sc[P[-5:]].mean(), sc[P[-15:]].mean()
             R.append(f)
     F = pd.DataFrame(R).set_index("i").add_prefix("f_"); return d.join(F, how="inner")
 
@@ -96,8 +93,7 @@ def simule(att, aut, neg, lf, la, m, c, sd, gardien=False):
     return E / tot, H / tot
 from scipy.stats import binom
 
-VARS = ["comp_", "base", "f_opp", "f_env", "f_part", "f_part3", "f_n", "f_repos", "f_ici", "f_min_s", "f_sub_m", "lf", "la", "c_dom", "lp", "f_l5", "f_l15", "tend", "ea", "posn", "f_sd", "f_neg_t"]
-def predit(tr, te, mix=.5, kb=8, ingr=False, val=True, kx=6, kaa=6, ep=.8, eliss=1.0, gbm=True, detail=False, **_):
+def predit(tr, te, mix=.5, kx=6, kaa=4, eliss=1.0, **_):
     S = []; TR = []
     for q in PO:
         a, b = tr[tr.pos == q].copy(), te[te.pos == q].copy()
@@ -105,7 +101,6 @@ def predit(tr, te, mix=.5, kb=8, ingr=False, val=True, kx=6, kaa=6, ep=.8, eliss
         T_ = pd.concat([a, b], keys=["a", "b"])
         # attendu pour un joueur peu vu : selon son statut, son équipe et ce qu'il fait en sortie de banc
         su = (T_.f_sub / T_.f_sub_e.clip(lower=.01)).where(T_.f_sub_e > .5); msu = su.loc["a"].mean(); T_["su"] = ((su - msu) * T_.f_sub_e / (T_.f_sub_e + 3)).fillna(0)
-        if 'f_mv' not in T_ or not val: T_['f_mv'] = 0.
         T_['mv'] = (T_.f_mv - T_.loc['a'].f_mv.median()).fillna(0).clip(-3, 3)
         Q = lambda t: np.column_stack([t.mv, t.mv ** 2, t.f_part, t.f_env, t.su, t.f_min_s, t.f_ici.clip(upper=10)])
         A_ = T_.loc["a"]; pr = ridge(Q(A_), A_.aaj, 1 / (1 + A_.f_n / 8)); p0 = pr(Q(T_))
@@ -127,22 +122,21 @@ def predit(tr, te, mix=.5, kb=8, ingr=False, val=True, kx=6, kaa=6, ep=.8, eliss
             G = lambda t: np.column_stack([np.log(t.att + t.aut), np.log(t.lf), t.c_la, t.c_dom, t.mv, t.r_pen, t.r_sot, t.r_shot, t.f_part, t.f_opp, t.f_min_s / 90])
             u = G(T_.loc["a"]); mu, s_ = u.mean(0), u.std(0) + 1e-9; gl = PoissonRegressor(alpha=3e-3, max_iter=500).fit((u - mu) / s_, T_.loc["a"].pos_dec.clip(upper=3))
             n_ = gl.predict((G(T_) - mu) / s_) ** mix * T_.lp ** (1 - mix); r_ = n_ / T_.lp; T_["att"], T_["aut"], T_["lp"] = T_.att * r_, T_.aut * r_, n_
-        C_ = [c for c in ING if ingr and "f_b_" + c in T_]
-        for c in C_:
-            y, e = T_["f_b_" + c].fillna(0), T_["f_be_" + c].fillna(0); T_["z_" + c] = (y - e * (y.loc["a"].sum() / max(e.loc["a"].sum(), 1))) / (e + kb)
         A_, B_ = T_.loc["a"], T_.loc["b"]
-        X = lambda t: np.column_stack([t["z_" + c] for c in C_] + [t.mv, t.base, t.tend, t.long, t.c_lf, t.c_la, np.exp(-t.la), t.c_dom, t.f_opp, t.f_env, t.f_part, t.base * t.c_lf / 10, t.base * t.c_la / 10])
+        X = lambda t: np.column_stack([t.mv, t.base, t.tend, t.long, t.c_lf, t.c_la, np.exp(-t.la), t.c_dom, t.f_opp, t.f_env, t.f_part, t.base * t.c_lf / 10, t.base * t.c_la / 10])
         I = lambda t: np.column_stack([t.c_gf, t.c_ga, t.c_cs, t.c_dec - np.minimum(t.att, 3)])
         N = X(A_).shape[1]; g = ridge(np.column_stack([X(A_), I(A_)]), A_.aa, None, 25.); c = g.b[N:]; T_["ea"] = g(np.column_stack([X(T_), np.zeros((len(T_), 4))])); rs = A_.aa - g(np.column_stack([X(A_), I(A_)]))
         sd = np.sqrt(ridge(np.column_stack([A_.base, A_.lp]), rs ** 2, None, 50.)(np.column_stack([T_.base, T_.lp])).clip(20)); T_["comp_"], T_["haut"] = simule(T_.att.values, T_.aut.values, T_.negp.values, T_.lf.values, T_.la.values, T_.ea.values, c, sd, q == "Goalkeeper")
         k = ridge(T_.loc["a"][["comp_"]], T_.loc["a"].score, None, 100.); T_["comp_"] = k(T_[["comp_"]])
-        T_["pdec"] = np.exp(-T_.la) if q == "Goalkeeper" else 1 - np.exp(-T_.lp); T_["posn"] = PO.index(q); T_["eaa"] = T_.ea; TR.append(T_.loc["a"]); S.append(T_.loc["b"])
+        T_["pdec"] = np.exp(-T_.la) if q == "Goalkeeper" else 1 - np.exp(-T_.lp); T_["eaa"] = T_.ea; TR.append(T_.loc["a"]); S.append(T_.loc["b"])
     TR, S = pd.concat(TR), pd.concat(S); S["pred"] = S.comp_
-    if gbm and len(TR) > 3000:   # second avis : arbres qui prédisent le score directement, sans passer par la simulation
-        F_ = VARS[1:] + ["mv", "r_pen", "r_sot", "r_shot", "f_aa6", "f_aa45", "att"]
-        for c in F_:
-            for t in (TR, S):
-                if c not in t: t[c] = np.nan
-        F_ = [c for c in F_ if TR[c].nunique() > 1]
-        S["dir"] = sum(HistGradientBoostingRegressor(max_iter=220, learning_rate=.03, max_leaf_nodes=8, min_samples_leaf=200, l2_regularization=60, max_features=.35, random_state=s).fit(TR[F_].astype(float), TR.score).predict(S[F_].astype(float)) for s in range(5)) / 5
     return S.loc[te.index]
+
+def table(V, cle, val, k, h, fin):
+    """Dernière valeur connue par équipe et par poste, pour les matchs à venir."""
+    w = .5 ** ((fin - V.date).dt.total_seconds() / 86400 / h) * val.notna(); return ((val.fillna(0) * w).groupby([V[cle], V.pos]).sum() / (w.groupby([V[cle], V.pos]).sum() + k)).to_dict()
+
+def melange(ancien, nouveau):
+    """Deux modèles différents se trompent rarement ensemble : leur moyenne bat chacun d'eux. Gardiens : premier modèle seul."""
+    r = ancien.copy(); n = nouveau.reindex(r.index); ok = n.pred.notna() & (r.pos != "Goalkeeper")
+    r["pred"] = np.where(ok, (1 - PART) * r.pred + PART * n.pred, r.pred); r["pdec"] = np.where(ok, n.pdec, r.pdec); r["eaa"] = np.where(ok, n.eaa, r.eaa); return r

@@ -81,10 +81,7 @@ def relier(d, C):
     k["xab"] = k.expected_assists.astype(float).where(k.expected_assists.notna() | (k.key_pass.fillna(0) > 0), 0.0)
     i = pd.MultiIndex.from_frame(d[["slug", "gid"]]); k = k.set_index(["slug", "gid"])
     d["xgb"], d["xab"] = k.xgb.reindex(i).values, k.xab.reindex(i).values
-    X = k[[*PLUS]].astype(float).reindex(i)
-    for c in PLUS: d["b_" + c] = X[c].values
-    # certains détails ne sont pas relevés dans tous les matchs : une colonne à zéro pour tout le match veut dire « inconnu »
-    for c in ("accurate_opposition_half_passes", "progressive_ball_carries_count", "touches"): d.loc[d.groupby("gid")["b_" + c].transform("max") == 0, "b_" + c] = np.nan
+    d["b_market_value_eur"] = k.market_value_eur.astype(float).reindex(i).values
     j = (d.minsPlayed > 0) & d.prim & (d.date > DEBUT)
     print("  xG : équipes reliées", len(eq), "| matchs", len(ev), "| joueurs", len(r), "sur", len(n), "| concordance moyenne", r.part.mean().round(3))
     print("  part des matchs avec xG :", {c: round(float(t.xgb.notna().mean()), 3) for c, t in d[j & d.comp.isin(["premier-league-gb-eng", "laliga-es", "bundesliga-de", "ligue-1-fr", "uefa-champions-league", "uefa-europa-league"])].groupby("comp")})

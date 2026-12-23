@@ -28,3 +28,19 @@ jobs:
         env:
           BZ: "1"
         run: python3 -u recherche/essai_v3.py
+      - name: Chaine
+        run: |
+          mkdir -p site
+          python3 -u sorare_collecte.py --pseudos pseudos.txt --sortie site/sorare-data.json | tail -3
+          python3 -u -m modele.applique site/sorare-data.json
+          python3 - <<'P'
+          import json,urllib.request
+          N=json.load(open("site/sorare-data.json"));O=json.load(urllib.request.urlopen("https://martinobrie.github.io/sorare-power-ranking/sorare-data.json"));o={p["s"]:p for p in O["players"]};G=("premier-league-gb-eng","laliga-es","bundesliga-de","ligue-1-fr");R=[]
+          for p in N["players"]:
+            if p["lg"] in G and p["games"] and p["s"] in o and o[p["s"]]["games"]:
+              a=(o[p["s"]]["games"][0].get("m") or {}).get(p["pos"]);b=(p["games"][0].get("m") or {}).get(p["pos"])
+              if a and b:R.append((b["e"]-a["e"],a["e"],b["e"],a["d"],b["d"],p["n"],p["pos"],p["club"],p["games"][0]["opp"],p["pf"][p["pos"]].get("s10")))
+          print("RES joueurs",len(R),"ecart moyen",sum(abs(r[0]) for r in R)/len(R))
+          for t in sorted(R)[:8]+sorted(R)[-8:]:print("RES ",t)
+          for q in ("Goalkeeper","Defender","Midfielder","Forward"):print("RES top",q,[(r[5],r[2],r[4]) for r in sorted(R,key=lambda r:-r[2]) if r[6]==q][:7])
+          P

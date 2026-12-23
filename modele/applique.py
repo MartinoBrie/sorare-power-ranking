@@ -6,7 +6,9 @@ En cas d'erreur le programme s'arrête et le site garde sa dernière version.
 """
 import json, sys, time, urllib.request, warnings
 warnings.filterwarnings("ignore")
+from . import bzzoiro
 from .modele import *
+from . import score as SC
 from . import titulaire as T
 from .historique import charger
 PL = GRANDS[0]
@@ -47,7 +49,7 @@ def main(chemin):
     voulus = {v for v in voulus if v[1] in POS}; H = charger(voulus, {v for v in longs if v[1] in POS})
     liste = [{"cle": k, "slug": e["slug"], "prim": k == "%s|%s" % (e["slug"], prim.get(e["slug"])), "displayName": e.get("displayName", e["slug"]), "scores": list(e["m"].values())} for k, e in H.items() if tuple(k.split("|")) in voulus]
     json.dump(liste, open("cache/liste.json", "w"))
-    d = sorare("cache/liste.json"); p, M0 = fpl(); r = relier(d, p); d, *_ = preparer(d, p, r); d.to_pickle("cache/d.pkl"); r.to_pickle("cache/r.pkl"); M0.to_pickle("cache/m.pkl")
+    d = sorare("cache/liste.json"); p, M0 = fpl(); r = relier(d, p); d, *_ = preparer(d, p, r, bzzoiro.charger()); d.to_pickle("cache/d.pkl"); r.to_pickle("cache/r.pkl"); M0.to_pickle("cache/m.pkl")
     code = r.set_index("slug").player_code; prix = p.sort_values("jour").groupby("player_code").prix.last()
     print("  joueurs + postes :", len(liste), "| reliés à la FPL :", len(r), "| dernier match :", d[d.minsPlayed > 0].date.max(), "| dernier xG :", p.jour.max())
     # --- score projeté
@@ -57,6 +59,11 @@ def main(chemin):
     F[["lf", "la", "xg", "xa"]] = np.nan; F["prix"] = F.slug.map(code.map(prix))
     V = variables(pd.concat([d, F], ignore_index=True), ajuste=True)
     A = V[(V.gid != "futur") & V.prim & V.comp.isin(GRANDS) & (V.gameStarted == 1) & (V.date > "2025-08-01") & V.lf.notna()]; B = V[V.gid == "futur"].set_index("j")
+    # second modèle : clubs uniquement, chance retirée de l'all-around, tous les scores possibles simulés
+    dc = d[d.club & (d.comp != "friendlies")]; F2 = dc.groupby("j").tail(1).copy(); F2[["aa", "score", "gf", "ga", "lf", "la", "xg", "xa"]] = np.nan; F2[["goals", "goalAssist"]] = 0
+    F2["date"], F2["gid"], F2["comp"], F2["minsPlayed"], F2["gameStarted"] = demain, "futur", PL, 90.0, 1.0
+    W = SC.voisins(SC.etats(pd.concat([dc, F2], ignore_index=True), SC.effets(SC.contexte(dc), demain), **SC.REG), **SC.REG); AW = W[(W.gid != "futur") & W.prim & W.comp.isin(GRANDS) & (W.gameStarted == 1) & (W.date > "2025-08-01") & W.lf.notna()]; BW = W[W.gid == "futur"].drop_duplicates("j").set_index("j", drop=False)
+    pa = W[W.gid != "futur"]; opp = SC.table(pa, "adv", pa.res, SC.REG["kopp"], SC.REG["hopp"], demain); env = SC.table(pa, "eq", pa.b0 - pa.groupby("pos").aaj.transform("mean"), 15, SC.REG["hopp"], demain)
     # force des équipes, apprise sur les cotes de toutes les compétitions de clubs à la fois :
     # les coupes d'Europe relient les championnats entre eux, donc un Barcelone - Arsenal se prévoit aussi
     M = d[(d.dom == 1) & d.club & (d.comp != "friendlies") & d.lf.notna()].drop_duplicates("gid").rename(columns={"eq": "hn", "adv": "an"})
@@ -72,7 +79,7 @@ def main(chemin):
             for k in ("w", "d", "l", "csOddsMe", "csOddsOpp", "ts", "os"): g.pop(k, None)
     v = [y for c in site.get("clubs") or [] for g in c["games"] if g["cp"] in GRANDS for y in g["x"]]
     site["buts"] = round(float(np.mean(v)), 3) if v else MOY; print("  clubs :", len(site.get("clubs") or []), "| buts attendus en moyenne :", site["buts"])
-    L, ou = [], []
+    L, ou, LW = [], [], []
     par = {}
     for s_, po in voulus: par.setdefault(s_, []).append(po)
     for q in J:
@@ -82,12 +89,17 @@ def main(chemin):
             for g in q["games"]:
                 x, src = buts(g)
                 z = B.loc[k].copy(); z["lf"], z["la"], z["pos"] = x[0], x[1], po; L.append(z); ou.append((g, po, src))
-    X = pd.DataFrame(L).reset_index(drop=True)
-    for c in X.columns:
-        if X[c].dtype == object:
-            try: X[c] = pd.to_numeric(X[c])
-            except (ValueError, TypeError): pass
-    P = mecanique(A, X, **CFG); e = []
+                if k in BW.index:
+                    z = BW.loc[k].copy(); z["lf"], z["la"], z["pos"], z["dom"], z["f_opp"], z["f_env"], z["rang"] = x[0], x[1], po, int(g["home"]), opp.get((g["os"], po), 0.), env.get((g["ts"], po), 0.), len(L) - 1; LW.append(z)
+    def net(X):
+        for c in X.columns:
+            if X[c].dtype == object:
+                try: X[c] = pd.to_numeric(X[c])
+                except (ValueError, TypeError): pass
+        return X
+    X = net(pd.DataFrame(L).reset_index(drop=True)); XW = net(pd.DataFrame(LW)); XW = XW.set_index(XW.rang.astype(int)); XW["c_lf"], XW["c_la"], XW["c_dom"] = XW.lf - MOY, XW.la - MOY, XW.dom - .5
+    P0 = mecanique(A, X, **CFG); PN = SC.predit(AW, XW, **SC.REG); P = SC.melange(P0, PN); e = []
+    print("  score projeté : simulés", len(PN), "sur", len(P0), "| corrélation des deux modèles", round(np.corrcoef(P0.pred.loc[PN.index], PN.pred)[0, 1], 3), "| manquants", int(PN.pred.isna().sum()))
     for i, (g, po, src) in enumerate(ou):
         k = P.loc[i]
         if np.isfinite(k.pred):

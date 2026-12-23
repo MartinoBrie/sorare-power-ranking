@@ -26,24 +26,10 @@ eff = effets(contexte(d), pd.Timestamp(MO0 + "-01", tz="UTC")); print("RES effet
 def fait(**k):
     f = {**REG, **k}; W = garde(voisins(etats(d, eff, **f), **f)); return W, f
 
-if "b_market_value_eur" in d:
-    v = d[d.b_market_value_eur > 0].groupby("slug").b_market_value_eur.agg(["nunique", "size"]); print("RES valeur marchande : joueurs", len(v), "valeurs différentes en moyenne", v["nunique"].mean().round(2), "remplissage", {c: round(d["b_" + c][d.xgb.notna()].notna().mean(), 2) for c in ING})
-
-W, f = fait(); m = lambda **k: marche(W, lambda a, b: predit(a, b, **{**f, "ingr": False, "gbm": False, **k}))
-print("RES colonnes", len(W)); R = {}
-for x in (0., .5, 1.): R[x] = m(mix=x); bilan(f"décisif mélange {x}", R[x])
-bilan("mix .5 kaa 3", m(kaa=3)); bilan("mix .5 elas 1.15", m(eliss=1.15)); K = m(gbm=True, kaa=4); bilan("simulation finale", K); D_ = K.copy(); D_["pred"] = K.dir; bilan("arbres directs", D_)
-Z_ = pd.DataFrame({"a": REF.pred.reindex(K.index), "s": K.pred, "g": K.dir, "y": K.score, "pos": K.pos, "date": K.date}).dropna(); av = Z_.date < "2026-08-01"
-for q in PO:
-    z = Z_[Z_.pos == q]; u = z.date < "2026-08-01"; best = []
-    for a in np.arange(0, 1.01, .1):
-        for g in np.arange(0, 1.01 - a, .1): p_ = a * z.a + g * z.g + (1 - a - g) * z.s; best.append((((p_ - z.y) ** 2)[u].mean(), ((p_ - z.y) ** 2)[~u].mean(), round(a, 1), round(g, 1)))
-    best.sort(); print("RES poids", q, "ancien/arbres choisis avant août", best[0][2:], "MSE", round(best[0][0], 2), "saison", round(best[0][1], 2), "| meilleur saison", min(best, key=lambda t: t[1])[1:], "| ancien seul", round(((z.a - z.y) ** 2)[~u].mean(), 2))
-F2 = K.copy(); gk = K.pos == "Goalkeeper"; za = REF.pred.reindex(K.index); F2["pred"] = np.where(gk, .7 * za + .3 * K.dir, .3 * za + .4 * K.pred + .3 * K.dir); F2["pred"] = F2.pred.fillna(K.pred); bilan("MÉLANGE FINAL", F2, True)
-F3 = F2.copy(); F3["pred"] = np.where(F2.pred > 50, 50 + (F2.pred - 50) * 1.07, F2.pred); bilan("étiré", F3)
+W, f = fait(); K = marche(W, lambda a, b: predit(a, b, **REG)); bilan("simulation", K); F2 = melange(REF, K); gk = F2.pos == "Goalkeeper"; bilan("VERSION DU SITE", F2, True)
 REF0 = REF; s2 = REF.date >= "2026-08-01"; REF = REF[s2]; bilan("saison en cours : ancien", REF); bilan("saison en cours : final", F2[F2.date >= "2026-08-01"], True); REF = REF0
 pr = REF.proj; b_ = F2.copy(); ok = pr.reindex(b_.index) > 0; print("RES + projection Sorare", {w: round(np.corrcoef((1 - w) * b_.pred[ok] + w * pr.reindex(b_.index)[ok], b_.score[ok])[0, 1], 4) for w in (0, .05, .1, .2)})
-q_ = F2[~gk]; print("\n".join("RES " + x for x in q_.assign(t=pd.cut(q_.pdec, [0, .1, .2, .3, .4, .5, .6, 1]), y=(q_.pos_dec > 0)).groupby("t").agg(n=("y", "size"), prevu=("pdec", "mean"), reel=("y", "mean")).round(3).to_string().split("\n"))); K2 = F2
+q_ = F2[F2.pos != 'Goalkeeper']; print("\n".join("RES " + x for x in q_.assign(t=pd.cut(q_.pdec, [0, .1, .2, .3, .4, .5, .6, 1]), y=(q_.pos_dec > 0)).groupby("t").agg(n=("y", "size"), prevu=("pdec", "mean"), reel=("y", "mean")).round(3).to_string().split("\n"))); K2 = K.copy(); K2['pred'] = F2.pred.reindex(K.index)
 C = K2.reset_index(drop=True); A = REF.loc[K2.index].reset_index(drop=True)
 for n, m in (("remplaçant habituel (<40 %)", C.f_part.fillna(0) < .4), ("titulaire habituel (>=80 %)", C.f_part >= .8), ("moins de 8 titus vues", C.f_n < 8), ("nouveau club (<5 matchs)", C.f_ici < 5), ("retour après 25 j", C.f_repos > 25)):
     print(f"RES {n:30s} n={m.sum()} réel {C.score[m].mean():.1f} | L15 {C.f_l15[m].mean():.1f} | ancien {A.pred[m].mean():.1f} corr {np.corrcoef(A.pred[m],A.score[m])[0,1]:.3f} | nouveau {C.pred[m].mean():.1f} corr {np.corrcoef(C.pred[m],C.score[m])[0,1]:.3f}")
