@@ -11,7 +11,7 @@ with P() as p:
     g.tap('.tabs a[href="#scouting"]');g.wait_for_timeout(1500);print('RES scouting',T('#ssum'));g.tap('#saf');g.wait_for_timeout(1500);shot('w2');print('RES affaires',T('#ssum'),'|',T('#slist')[:500],'débord',deb())
     for r in('limited','rare'):
         for s in('in','cl'):g.select_option('#sr',r);g.select_option('#ss',s);g.wait_for_timeout(200);print('RES',r,s,T('#ssum'))
-    g.select_option('#sr','limited');g.select_option('#ss','in');g.wait_for_timeout(200);g.locator('#slist .pk').first.tap();g.wait_for_timeout(1200);shot('w3');print('RES fiche',T('#fc')[:900]);g.locator('.jg').first.scroll_into_view_if_needed();g.wait_for_timeout(300);shot('w4');g.locator('#fc [data-close]').tap()
+    g.select_option('#sr','limited');g.select_option('#ss','in');g.wait_for_timeout(200);g.locator('#slist .pk').first.tap();g.wait_for_timeout(1200);shot('w3');print('RES liste',g.evaluate("sdata===undefined?0:0") if 0 else '');print('RES fiche',T('#fc')[:900]);g.locator('.jg').first.scroll_into_view_if_needed();g.wait_for_timeout(300);shot('w4');g.locator('#fc [data-close]').tap()
     g.tap('#vue');g.wait_for_timeout(500);shot('w5');print('RES tableau',T('#stb')[:200],'débord',deb());g.tap('#saf');g.wait_for_timeout(300);print('RES tous',T('#ssum'))
     for l in('laliga-es','bundesliga-de','ligue-1-fr','premier-league-gb-eng'):
         g.tap('.tabs a[href="#compos"]');g.select_option('#cl',l);g.wait_for_timeout(150);g.tap('#auto');g.wait_for_timeout(200);print('RES compo',l,T('#tot'),'|',g.evaluate("getComputedStyle(document.getElementById('warn')).display!='none'?document.getElementById('warn').textContent:''")[:120])

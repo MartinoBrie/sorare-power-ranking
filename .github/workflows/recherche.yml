@@ -24,5 +24,11 @@ jobs:
       - name: Affaires
         run: |
           pip install -q numpy pandas scipy scikit-learn; mkdir -p site; cp cache/brut.json site/sorare-data.json
-          python3 -u -m modele.applique site/sorare-data.json rapide; python3 -u -m modele.ventes site/sorare-data.json 0
+          python3 - <<'P'
+          import os,urllib.request
+          try:
+            r=urllib.request.urlopen(urllib.request.Request("https://sports.bzzoiro.com/api/v2/leagues/?limit=1",headers={"Authorization":"Token "+os.environ["BZZOIRO_API_KEY"].strip(),"User-Agent":"sorare-power-ranking/1.0"}));print("RES quota",{k:v for k,v in r.headers.items() if "ratelimit" in k.lower()})
+          except Exception as e:print("RES quota",e)
+          P
+          BZZOIRO_API_KEY= python3 -u -m modele.applique site/sorare-data.json rapide; python3 -u -m modele.ventes site/sorare-data.json 0
           mkdir -p s; docker run --rm -v "$PWD:/w" -w /w mcr.microsoft.com/playwright/python:v1.49.0-noble bash -c "pip install -q --break-system-packages playwright==1.49.0 && HOME=/root python3 -u recherche/ecran.py"

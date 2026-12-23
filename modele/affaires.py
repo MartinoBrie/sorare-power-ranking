@@ -44,9 +44,10 @@ def calcule(site):
     T = table(site); n = 0
     for p in site["players"]: p.pop("aff", None)
     if len(T) < 300 or T.prix.notna().sum() < 300: return
-    T["est"] = attendu(T); _, qui = voisins(T); by = {p["s"]: p for p in site["players"]}; T["ecart"] = np.log(T.prix.astype(float) / T.est); err = T.groupby(["r", "k"]).ecart.transform(lambda s: s.abs().median()); rang = T.groupby(["r", "k", "pos"]).e.rank(pct=True)
+    m = attendu(T); v, qui = voisins(T); v = v.fillna(m).astype(float); T["est"] = np.sqrt(m * v); prudent = np.minimum(m, v); by = {p["s"]: p for p in site["players"]}; T["ecart"] = np.log(T.prix.astype(float) / T.est); err = T.groupby(["r", "k"]).ecart.transform(lambda s: s.abs().median()); rang = T.groupby(["r", "k", "pos"]).e.rank(pct=True)
     # nettement sous le prix attendu (au-delà de l'erreur habituelle), dans la meilleure moitié de son poste, titulaire probable, et un vrai écart en euros
-    T["top"] = (T.ecart < np.minimum(-.29, -1.1 * err)) & (rang >= .55) & (T.start >= 60) & ~T["abs"] & (T.est - T.prix >= .5)
+    deux = np.log(T.prix.astype(float) / prudent)   # les deux méthodes doivent être d'accord
+    T["top"] = (deux < np.minimum(-.29, -1.1 * err)) & (rang >= .55) & (T.start >= 60) & ~T["abs"] & (prudent - T.prix >= .5); T["est"] = np.where(T.top, prudent, T.est)
     for i, x in T[T.prix.notna()].iterrows():
         by[x.s].setdefault("aff", {}).setdefault(x.r, {})[x.k] = [round(float(x.est), 2), int(x.top), qui.get(i, [])[:3]]; n += int(x.top)
     print("  bonnes affaires : %d sur %d prix (%s) | erreur habituelle %s" % (n, int(T.prix.notna().sum()), T[T.top].groupby(["r", "k"]).size().to_dict(), {"%s %s" % k: "%.0f %%" % (100 * (np.exp(v) - 1)) for k, v in T.groupby(["r", "k"]).ecart.apply(lambda s: s.abs().median()).items()}))
