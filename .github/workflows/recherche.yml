@@ -24,12 +24,6 @@ jobs:
             banc4-
             modele-
       - run: git clone -q --depth 1 https://github.com/olbauday/FPL-Core-Insights fplci && pip install -q numpy pandas scipy scikit-learn
-      - run: python3 -u -c "from modele import bzzoiro as b; print(len(b.charger()))"
-      - uses: actions/cache/save@v4
-        if: always()
-        with:
-          path: cache
-          key: banc4-xg-${{ github.run_id }}
       - name: Essai
         env:
           BZ: "1"
