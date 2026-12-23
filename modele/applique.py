@@ -9,7 +9,7 @@ warnings.filterwarnings("ignore")
 from . import bzzoiro
 from .modele import *
 from . import score as SC
-from . import titulaire as T, titu
+from . import titulaire as T, titu, risque
 from .historique import charger
 PL = GRANDS[0]
 
@@ -124,10 +124,17 @@ def main(chemin, rapide=False):
     X = net(pd.DataFrame(L).reset_index(drop=True)); XW = net(pd.DataFrame(LW)); XW = XW.set_index(XW.rang.astype(int)); XW["c_lf"], XW["c_la"], XW["c_dom"] = XW.lf - MOY, XW.la - MOY, XW.dom - .5
     P0 = mecanique(A, X, **CFG); PN = SC.predit(AW, XW, **SC.REG); P = SC.melange(P0, PN); e = []
     print("  score projeté : simulés", len(PN), "sur", len(P0), "| corrélation des deux modèles", round(np.corrcoef(P0.pred.loc[PN.index], PN.pred)[0, 1], 3), "| manquants", int(PN.pred.isna().sum()))
+    try:   # dispersion : scores dépassés dans 95 % ... 5 % des cas ; en cas d'échec la page garde un écart moyen
+        t0 = time.time(); fr = risque.foot(A, AW, lambda a, b: mecanique(a, b, **CFG), lambda a, b: SC.predit(a, b, **SC.REG), SC.melange); ok = P.pred.notna(); PQ = dict(zip(P.index[ok], fr(P.pred[ok].values, P.pdec[ok].values, P.slug[ok].values, P.pos[ok].values)))
+        w = np.array(list(PQ.values())); print("  dispersion : apprise sur", fr.n, "titularisations | score à 20 % moins projection, de", np.quantile(w[:, 6] - P.pred[ok].values, (.05, .5, .95)).round(1), "|", round(time.time() - t0), "s")
+    except Exception as x: PQ = {}; print("  dispersion indisponible :", repr(x)[:300])
+    rg = {}
+    for q in J:
+        for n, g in enumerate(sorted(q["games"], key=lambda g: g["date"])): rg[id(g)] = n
     for i, (g, po, src) in enumerate(ou):
         k = P.loc[i]
         if np.isfinite(k.pred):
-            g.setdefault("m", {})[po] = {"e": round(float(k.pred), 1), "d": round(100 * float(k.pdec), 1), "x": [round(float(k.lf), 2), round(float(k.la), 2)], "s": src}; e.append(k.pred)
+            g.setdefault("m", {})[po] = {"e": round(float(k.pred), 1), "d": round(100 * float(k.pdec), 1), "x": [round(float(k.lf), 2), round(float(k.la), 2)], "s": src, **({"q": risque.tasse(PQ[i])} if i in PQ and rg.get(id(g), 9) < 4 else {})}; e.append(k.pred)
     e = np.array(e); assert len(e) > 2000 and 40 < e.mean() < 60 and e.std() < 15, "prévisions anormales"
     # --- moyennes par poste
     G = {k: t for k, t in d.groupby("j", sort=False)}

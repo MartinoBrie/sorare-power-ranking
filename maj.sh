@@ -5,7 +5,7 @@ MODES="$1"; mkdir -p site cache
 [ -s cache/brut.json ] && [ -s cache/etat.pkl ] || MODES=complet
 echo "Modes : $MODES"
 cp index.html statique/* site/
-pip install -q numpy pandas scipy scikit-learn
+pip install -q numpy pandas scipy scikit-learn lightgbm
 cp pseudos.txt /tmp/pseudos.txt; [ -z "${SUPABASE_ACCESS_TOKEN:-}" ] || python3 -u supa.py pseudos   # galeries des comptes reliés
 python3 -u maj.py collecte $MODES
 VITE=rapide; VENTES=0

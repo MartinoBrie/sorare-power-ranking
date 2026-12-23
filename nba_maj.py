@@ -75,7 +75,7 @@ def moteur2(B):
     t0 = time.time(); an = nba.saison(D.datetime.now(UTC)) + 1; an = range(an - 6, an + 1); nba2.telecharge("cache/pub", an); H, noms = nba2.publics("cache/pub", an)
     T, P, tard = nba2.fusion(B, H, noms); M, X, K = nba2.rejoue(H); R = pickle.load(open(MOD2, "rb")) if os.path.exists(MOD2) else None
     if len(T) < 30 or len(H) < 5000: raise ValueError("base publique incomplète : %d équipes, %d matchs" % (len(T), len(H)))
-    if not R or time.time() - R["t"] > 72000: R = nba2.apprend(X, K, nba2.projections(B, P, tard)); R["t"] = time.time(); pickle.dump(R, open(MOD2, "wb"))
+    if not R or "RQ" not in R or time.time() - R["t"] > 72000: R = nba2.apprend(X, K, nba2.projections(B, P, tard)); R["t"] = time.time(); pickle.dump(R, open(MOD2, "wb"))
     print("  nouveau moteur : %d matchs dont %d pas encore publics, %d joueurs recollés, appris sur %s lignes, %d s" % (len(H), sum(r["src"] == "so" for r in H), len(P), R["n"], time.time() - t0)); return dict(M=M, T=T, P=P, R=R)
 
 
@@ -92,7 +92,7 @@ def calcule(B, J, G, actuel, api):
             if f and f.get("anyGame") and f.get("anyTeam") and jour(f["anyGame"]["date"]) < now + D.timedelta(days=9): E[f["anyTeam"]["slug"]][(f["anyGame"]["date"], f["anyGame"]["id"])].append((j["slug"], f))
     try: N2 = moteur2(B)
     except Exception as e: N2 = None; print("  nouveau modèle indisponible, ancien utilisé :", repr(e)[:300])
-    X2, K2, S2 = [], [], []
+    X2, K2, S2, QN = [], [], [], {}
     XX, KK, extra = [], [], {}
     try: RAP, hr = blesses.lire({j["slug"]: j["displayName"] for j in J})
     except Exception as e: RAP, hr = {}, None; print("  rapport officiel illisible :", repr(e)[:200])
@@ -131,6 +131,11 @@ def calcule(B, J, G, actuel, api):
             K2 = pd.DataFrame(K2, columns=["g", "t", "j"]); v2, m2 = nba2.prevoit(N2["R"], pd.DataFrame(X2).astype("float32"), K2, pd.DataFrame(S2, columns=nba2.SO).astype(float)); q = {k: i for i, k in enumerate(zip(KK.g, KK.p))}; anc = np.array(v, float); v = anc.copy(); mi = np.array(mi, float); nb = 0
             for g, p, e, m in zip(K2.g, K2.j, v2, m2):
                 i = q[(g, p)]; gros = abs(e - anc[i]) > 4; nb += gros; v[i] = (e + anc[i]) / 2 if gros else e; mi[i] = (m + mi[i]) / 2 if gros else m
+            try:
+                from modele import risque
+                pj = np.array([v[q[k]] for k in zip(K2.g, K2.j)]); qq = nba2.dispersion(N2["R"], pd.DataFrame(X2), [N2["P"].get(z, z) for z in K2.j], pj); QN = {q[k]: risque.tasse(w) for k, w in zip(zip(K2.g, K2.j), qq)}
+                print("  dispersion : score à 20 %% moins projection, de %s" % np.quantile(qq[:, 6] - pj, (.05, .5, .95)).round(1))
+            except Exception as e: print("  dispersion indisponible :", repr(e)[:300])
             print("  nouveau modèle : %d prévisions, écart moyen avec l'ancien %.2f, gros désaccords %d" % (len(K2), float(np.abs(v2 - np.array([anc[q[k]] for k in zip(K2.g, K2.j)])).mean()), nb))
         except Exception as e: print("  nouveau modèle en échec, ancien utilisé :", repr(e)[:300])
     nom = lambda s: by[s]["displayName"] if s in by else s
@@ -138,7 +143,7 @@ def calcule(B, J, G, actuel, api):
         if k.deh: e, m, c = 0., 0., [0.] * 7
         else:
             e, m = float(v[i]), float(mi[i]); r = [XX["r_" + s].iloc[i] * m for s in ST]; b = sum(x * W[s] for x, s in zip(r, ST)); f = max(.5, min(1.6, e / b)) if b > 1 else 1; c = [round(x * f, 1) for x in r]
-        jeux[k.p].append(dict(id=k.g, date=k.d.strftime("%Y-%m-%dT%H:%M:%SZ"), opp=(club.get(k.o) or {}).get("shortName") or k.o, os=k.o, home=bool(XX.dom.iloc[i]), e=round(e, 1), mi=round(m, 1), mh=round(float(XX.m10.iloc[i]), 1), so=round(k.so, 1), c=c, ab=[nom(s) for n, s in extra[(k.g, k.t)] if s != k.p][:4], **({"out": 1} if k.deh else {"inc": 1} if (k.g, k.p) in INC else {})))
+        jeux[k.p].append(dict(id=k.g, date=k.d.strftime("%Y-%m-%dT%H:%M:%SZ"), opp=(club.get(k.o) or {}).get("shortName") or k.o, os=k.o, home=bool(XX.dom.iloc[i]), e=round(e, 1), mi=round(m, 1), mh=round(float(XX.m10.iloc[i]), 1), so=round(k.so, 1), c=c, ab=[nom(s) for n, s in extra[(k.g, k.t)] if s != k.p][:4], **({"q": QN[i]} if i in QN and not k.deh else {}), **({"out": 1} if k.deh else {"inc": 1} if (k.g, k.p) in INC else {})))
     P = []
     for j in J:
         c = j.get("activeClub") or {}; b = (j["activeInjuries"] or [None])[0]; gm = sorted(jeux.get(j["slug"], []), key=lambda g: g["date"])
