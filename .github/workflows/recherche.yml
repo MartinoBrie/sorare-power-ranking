@@ -20,7 +20,10 @@ jobs:
           path: cache
           key: nba1-${{ github.run_id }}
           restore-keys: nba1-
+      - run: pip install -q numpy pandas scikit-learn
+      - run: python3 recherche/etoile.py
       - run: python3 -u recherche/nba_brut.py
+      - run: python3 -u recherche/nba_test.py
       - if: always()
         uses: actions/cache/save@v4
         with:
