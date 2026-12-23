@@ -1,5 +1,5 @@
 """Nouveau moteur NBA contre le modèle en place et contre Sorare, mêmes matchs, même information d'avant-match."""
-import sys,json,time,warnings;sys.path.insert(0,".");warnings.filterwarnings("ignore")
+import os,sys,json,time,warnings;sys.path.insert(0,".");warnings.filterwarnings("ignore")
 import numpy as np,pandas as pd,lightgbm as lgb,collections
 from modele import nba,nba2
 from modele.nba import ST
@@ -8,6 +8,20 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.neural_network import MLPRegressor
 t0=time.time();T=lambda n:print("RES ..",n,round(time.time()-t0),"s",flush=True)
 B=json.load(open("cache/nba.json"));AN=range(2021,2028);nba2.telecharge("cache/pub",AN);R,noms=nba2.publics("cache/pub",AN);T("lu %d"%len(R))
+TARD=os.environ.get("TARD")
+if TARD: # absences de dernière minute connues : comme sur le site juste avant un match
+    TE,PJ,MM=nba2.apparie(B,R,noms);nt=0;TM=set()
+    for g,r in MM.items():
+        pr={}
+        for x in B["feuilles"][g]:pr[x[1]]=pr.get(x[1],0)+((x[4] or 0)>0)
+        for x in B["feuilles"][g]:
+            if (x[4] or 0)>0 and pr[x[1]]>=7 and x[1] in TE:
+                l=r["L"].get(TE[x[1]])
+                if l is not None and PJ.get(x[0]) and PJ[x[0]] not in {z[0] for z in l}:
+                    nt+=1
+                    if x[4]>=20:TM.add((g,x[1]))
+                    x[4]=0.
+    print("RES forfaits de dernière minute",nt,"équipes touchées",len(TM))
 TE,PJ=nba2.fusion(B,R,noms);S=collections.Counter(x[0] for L in B["feuilles"].values() for x in L)
 so=[r for r in R if "so" in r];print("RES équipes",len(TE),"joueurs recollés",len(PJ),"sur",len(S),"matchs",len(so),"dont ajoutés",sum(r["src"]=="so" for r in R),"non recollés avec +30 feuilles",[s for s,n in S.most_common() if s not in PJ and n>30][:12])
 M,X,K=nba2.rejoue(R);T("rejoué %d"%len(X))
@@ -70,12 +84,22 @@ R_=pd.DataFrame(dict(sc=y,m=Ko.m,jo=Ko.jo,l10=Ko.l10,so=Xo.so,anc=Ko.anc,moi=Ko.
 R_["moit"]=bb;R_["Blin"]=etB(cl,mod="lin");R_["Bres"]=etB(cb,bb);R_["Bgb"]=etB(cb);R_["Bnn"]=etB(cl,mod="nn");R_["neuf"]=R_[["Blin","Bres","Bnn"]].mean(axis=1);R_["neuf2"]=.9*R_.neuf+.1*R_.anc;T("étage B")
 R_["n4"]=R_[["Blin","Bres","Bgb","Bnn"]].mean(axis=1)
 E=R_[v&(mo>="2025-10")].dropna(subset=["anc","neuf"]).copy();E["mois"]=mo[E.index];E["jr"]=Ko.d[E.index].dt.strftime("%Y-%m-%d")
-C=["l10","so","anc","moi","pub","moit","Blin","Bres","Bgb","Bnn","neuf","neuf2","n4"]
+E["mel"]=.5*E.anc+.5*E.neuf;E["mel3"]=.4*E.anc+.2*E.Bres+.2*E.Bgb+.2*E.Blin
+from scipy.optimize import nnls
+cc=["anc","Blin","Bres","Bgb","Bnn","pub","so","moi"];A=R_[v].dropna(subset=cc+["sc"]);am=mo[A.index];E["opt"]=np.nan
+for m in sorted(E.mois.unique()):
+    a=A[am<m]
+    if len(a)<3000:E.loc[E.mois==m,"opt"]=E.mel[E.mois==m];continue
+    w_=nnls(a[cc].values,a.sc.values)[0];E.loc[E.mois==m,"opt"]=E.loc[E.mois==m,cc].values@w_
+print("RES poids",dict(zip(cc,w_.round(2))))
+C=["l10","so","anc","moi","pub","moit","Blin","Bres","Bgb","Bnn","neuf","n4","mel","mel3","opt"]
 def bilan(r,n,C=C):
     print("RES",n,len(r))
     for c in C:
         e=r[c]-r.sc;rk=r.groupby("jr")[c].rank(ascending=False);print(f"RES   {c:6s} {e.abs().mean():.3f} {np.sqrt((e**2).mean()):.3f} r{np.corrcoef(r[c],r.sc)[0,1]:.4f} top10 {r[rk<=10].sc.mean():.2f} biais {e.mean():+.2f}")
 bilan(E,"tout");bilan(E[E.jo==1],"joué");bilan(E[E.so>=25],"Sorare 25+")
+if TARD:q=E[[(g,t) in TM for g,t in zip(Ko.g[E.index],Ko.t[E.index])]];bilan(q,"équipes avec un forfait de dernière minute",["so","anc","pub","neuf","mel"])
+z=pd.DataFrame(dict(a=E.anc-E.sc,b=E.neuf-E.sc,j=E.jr)).assign(d=lambda z:z.a**2-z.b**2).groupby("j").d.mean();print("RES écart quadratique ancien-neuf par soir",round(z.mean(),3),"+-",round(z.std()/len(z)**.5,3))
 D_=[(m,)+tuple(round((r[c]-r.sc).abs().mean(),3) for c in("so","anc","neuf"))+tuple(round((((r[c]-r.sc)**2).mean())**.5,3) for c in("so","anc","neuf")) for m,r in E.groupby("mois")]
 for d in D_:print("RES mois",*d)
 q=E[(E.anc-E.neuf).abs()>4];bilan(q,"gros désaccords ancien/neuf",["so","anc","neuf"]);q=E[(E.so-E.neuf).abs()>5];bilan(q,"gros désaccords Sorare/neuf",["so","anc","neuf"])
@@ -96,7 +120,7 @@ def sac(v,w,cap=32):
                 c2=c+w[i]
                 if c2<=cap and s+v[i]>b[k+1].get(c2,(-1,))[0]:b[k+1][c2]=(s+v[i],l+(i,))
     return max(b[5].values(),default=(0,()))[1]
-rng=np.random.default_rng(0);G=collections.defaultdict(list);CC=["l10","so","anc","pub","neuf","n4"]
+rng=np.random.default_rng(0);G=collections.defaultdict(list);CC=["l10","so","anc","pub","neuf","mel","mel3","opt"]
 for d,r in E.groupby("jr"):
     if len(r)<60:continue
     V_=r.sc.values;Wt=et[r.index].values
