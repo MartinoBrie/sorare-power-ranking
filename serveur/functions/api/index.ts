@@ -1,5 +1,5 @@
 import { CORS, DEPOT, env, galerie, Refus, rep, sb, SITE } from "../_commun/outils.ts";
-const DELAI = 10 * 60e3, MODES: Record<string, [string, string]> = { prix: ["maj.yml", "prix"], matchs: ["maj.yml", "matchs"], complet: ["maj.yml", "complet"], nba: ["nba.yml", "nba"] };
+const DELAI = 60 * 60e3, MODES: Record<string, [string, string]> = { prix: ["maj.yml", "prix"], matchs: ["maj.yml", "matchs"], complet: ["maj.yml", "complet"], nba: ["nba.yml", "nba"] };
 const gh = (p: string, body?: unknown) => fetch(`https://api.github.com/repos/${DEPOT}/actions/${p}`, { method: body ? "POST" : "GET", headers: { Accept: "application/vnd.github+json", "User-Agent": "gameweek", Authorization: "Bearer " + env("GH_JETON") }, body: body ? JSON.stringify(body) : undefined });
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
@@ -18,8 +18,8 @@ Deno.serve(async (req) => {
     if (action === "synchro") {
       const sport = a.sport === "nba" ? "nba" : "foot", col = "synchro_" + sport;
       if (!moi.sorare_slug) throw new Refus("Relie d'abord ton compte Sorare.");
-      const avant = moi[col], reste = avant ? DELAI - (Date.now() - +new Date(avant)) : 0;
-      if (reste > 0) throw new Refus(`Cartes déjà actualisées il y a peu. Réessaie dans ${Math.ceil(reste / 6e4)} min.`, 429);
+      const avant = moi[col], reste = avant && moi.role !== "admin" ? DELAI - (Date.now() - +new Date(avant)) : 0;
+      if (reste > 0) throw new Refus(`Cartes déjà actualisées il y a peu : une fois par heure au maximum. Réessaie dans ${Math.ceil(reste / 6e4)} min.`, 429);
       // la place est prise avant de commencer : deux demandes en même temps ne passent pas
       let q = sb.from("profils").update({ [col]: new Date().toISOString() }).eq("id", moi.id); q = avant ? q.eq(col, avant) : q.is(col, null);
       const { data: pris } = await q.select("id"); if (!pris?.length) throw new Refus("Une actualisation est déjà en cours.", 429);
