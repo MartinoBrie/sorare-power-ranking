@@ -16,6 +16,7 @@ et=now-D.timedelta(hours=5,minutes=35);et=et.replace(minute=et.minute//15*15)
 try:
     b=urllib.request.urlopen("https://ak-static.cms.nba.com/referee/injury/Injury-Report_"+et.strftime("%Y-%m-%d_%I_%M%p")+".pdf",timeout=30).read()
     tx="\n".join(p.extract_text() for p in pypdf.PdfReader(io.BytesIO(b)).pages);R=re.findall(r"([^\n,]+?), ?([^\n]+?)\s+(Out|Doubtful|Questionable|Probable|Available)\b",tx)
+    print("RES TXT",repr(tx[:1500]))
     ok=di=ab=0
     for n,p,s in R:
         q=by.get((p.strip()+" "+n.strip()).lower())

@@ -92,7 +92,7 @@ def calcule(B, J, G, actuel, api):
             x, ctx = M.avant(dt, t, o, a["homeTeam"]["slug"] == t, [(s, (by[s].get("cardPositions") or [None])[0] or 0) for s, _ in L], deh)
             for (s, f), y in zip(L, x):
                 XX.append(y); KK.append(dict(g=g, t=t, d=dt, o=o, p=s, pr=int(pr), deh=int(s in deh), so=proj(f) or 0., **{"so_" + k: f[c] for c, k in zip(CP, ST)}))
-            extra[(g, t)] = sorted(((M.normal(s), s) for s in deh if M.normal(s) >= 14), reverse=True); M.eq(t)["der"] = dt
+            extra[(g, t)] = sorted(((M.normal(s), s) for s in deh if M.normal(s) >= 14 and M.J[s].h and (now - M.J[s].h[-1]["d"]).days <= 16), reverse=True)  # les absences récentes : les anciennes sont déjà dans les moyennes; M.eq(t)["der"] = dt
         M.eq(t)["der"] = der
     XX = pd.DataFrame(XX); KK = pd.DataFrame(KK); XX, mi, v = nba.predit(R, XX, KK); jeux = collections.defaultdict(list)
     nom = lambda s: by[s]["displayName"] if s in by else s

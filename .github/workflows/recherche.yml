@@ -21,11 +21,10 @@ jobs:
           key: nba1-${{ github.run_id }}
           restore-keys: nba1-
       - run: pip install -q numpy pandas scikit-learn pypdf
-      - run: python3 -u nba_maj.py
+      - run: git fetch -q origin donnees && mkdir -p sortie && git show origin/donnees:nba.json > sortie/nba.json
       - if: always()
         uses: actions/cache/save@v4
         with:
           path: cache
           key: nba1-${{ github.run_id }}
       - run: python3 -u recherche/nba_ctrl.py
-      - run: bash nba_pousse.sh
