@@ -550,7 +550,9 @@ function autoN(){const t=cur(),u=used(key()),P=pool().filter(x=>x.r.v>0&&!out(x.
  if(squad())t.c.forEach((i,k)=>{const c=i&&t.v?.[i]!=null&&cid(i);if(c&&!cible(by[c.p],c.o))F.push([k,c])});
  const vus=new Set(F.map(([,c])=>c.p)),M=new Map;for(const x of P)if(!vus.has(x.p.s)&&(!M.has(x.p.s)||pv(x)>pv(M.get(x.p.s))))M.set(x.p.s,x);
  const n=5-F.length,cap=2*CAP-F.reduce((s,[,c])=>s+2*(by[c.p].et??1),0);let B=[new Map([[0,[0,null]]]),...Array.from({length:n},()=>new Map)];
- for(const x of M.values()){const w=2*(x.p.et??1);for(let k=n-1;k>=0;k--)for(const[c,[s,l]]of B[k])if(c+w<=cap&&s+pv(x)>(B[k+1].get(c+w)?.[0]??-1))B[k+1].set(c+w,[s+pv(x),{x,l}])}
+ // 5 places : les 5 meilleurs de chaque niveau d'étoiles suffisent, un sixième ne pourrait jamais servir
+ const N={},T=[...M.values()].sort((a,b)=>pv(b)-pv(a)).filter(x=>(N[x.p.et??1]=(N[x.p.et??1]??0)+1)<=5);
+ for(const x of T){const w=2*(x.p.et??1);for(let k=n-1;k>=0;k--)for(const[c,[s,l]]of B[k])if(c+w<=cap&&s+pv(x)>(B[k+1].get(c+w)?.[0]??-1))B[k+1].set(c+w,[s+pv(x),{x,l}])}
  let b=null;for(const e of B[n].values())if(!b||e[0]>b[0])b=e;if(!b)return false;const L=[];for(let l=b[1];l;l=l.l)L.push(l.x);L.sort((a,b)=>pv(b)-pv(a));const c=[null,null,null,null,null];for(const[k,x]of F)c[k]=x.id;for(const x of L)c[c.indexOf(null)]=x.c.id;t.c=c;t.k=null;save();return true}
 const resteN=sauf=>CAP-cur().c.reduce((s,i,k)=>s+(i&&k!==sauf&&cid(i)?by[cid(i).p].et??1:0),0);
 function pickerN(){const u=used(key()),t=cur(),re=resteN(slot),tri=$('ps').value||'v',cher=x=>(x.p.et??1)>re,off=x=>!x.r||x.r.g.out||u.has(x.c.id)||t.c.some((i,k)=>i&&k!==slot&&cid(i)?.p===x.c.p),all=pool(),l0=all.filter(x=>sure(x.r)),l=l0.filter(x=>dansE(x.p,S.etb)),hid=all.length-l0.length,
