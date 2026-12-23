@@ -38,4 +38,4 @@ def foot(A, AW, mecanique, predit, melange, blocs=5):
     F = pd.concat([melange(mecanique(A[b != k], A[b == k]), predit(AW[w != k], AW[w == k])) for k in range(blocs)]); F = F[F.pred.notna()].sort_values("date", kind="stable"); r = F.score - F.pred
     z = r / np.sqrt(np.clip(np.polyval(np.polyfit(F.pred, r ** 2, 2), F.pred.clip(35, 75)), 30, None)); vol, fin = volatilite(F.slug.values, z.values)
     m = Risque(_foot(F.pred, F.pdec, vol, F.pos.values), F.pred.values, F.score.values, 0, 100, 150, 6, 250); m.n = len(F)
-    f = lambda p, pdec, slug, pos: m.quantiles(_foot(p, pdec, [fin.get(s, 1.) for s in slug], pos), p); f.n = len(F); return f
+    f = lambda p, pdec, slug, pos: m.quantiles(_foot(p, pdec, [fin.get(s, 1.) for s in slug], pos), p); f.n = len(F); f.F = F; return f
