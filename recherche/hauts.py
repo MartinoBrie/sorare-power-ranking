@@ -3,6 +3,7 @@ import numpy as np,pandas as pd,lightgbm as lgb
 from scipy.stats import poisson,binom,norm
 from modele.modele import NIV
 from modele import risque as RQ
+NV=np.array([NIV[i] for i in range(-2,6)],float)
 t0=time.time();O=pickle.load(open("banque/foot.pkl","rb"));PO=("Goalkeeper","Defender","Midfielder","Forward");G=np.arange(0,101);C0=(0,)+RQ.Q+(1,)
 def feat(D):
     X=pd.DataFrame({"p":D.p,"pdec":D.pdec,"lf":D.lf,"la":D.la,"dom":D.dom.astype(float)});
@@ -27,7 +28,7 @@ def simul(D,sd,c):
                 pk=binom.pmf(k,a,part) if k<4 else binom.sf(3,a,part)
                 for o_,qo in((0,1-po),(1,po)):
                     for e,qe in((0,1-pn),(1,pn)):
-                        lev=k+o_-e+(g&(b==0));L=np.array(NIV)[np.clip(lev,-2,5).astype(int)];q=pa*pb*pk*qo*qe
+                        lev=k+o_-e+(g&(b==0));L=NV[np.clip(lev,-2,5).astype(int)+2];q=pa*pb*pk*qo*qe
                         if q.max()<2e-5:continue
                         mu=m+c[:,0]*(a-lf)+c[:,1]*(b-la)+c[:,2]*((b==0)-pcs)+c[:,3]*(min(k,3)-md);H+=q[:,None]*norm.sf((G[None]-.5-(L+np.where(L>=60,np.maximum(mu,2),mu))[:,None])/sd[:,None])
     H[:,0]=1;return np.clip(H,0,1)

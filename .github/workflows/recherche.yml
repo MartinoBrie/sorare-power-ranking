@@ -19,7 +19,7 @@ jobs:
           key: banqueF-${{ github.run_id }}
           restore-keys: banqueF-
       - run: pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow numba
-      - run: python3 -u recherche/queue.py
+      - run: python3 -u recherche/hauts.py
       - uses: actions/cache/save@v4
         with:
           path: banque
