@@ -6,18 +6,20 @@ def q(n,t,f=lambda r:r,l=1500,**v):
     except BaseException as e:print("RES non",n,str(e)[:420],flush=True)
 
 CF="engineConfiguration{activeClubs averageScores boost captain collection differentNationalities grade lineup multiGameScoreAggregator player positionStacks positions sameActiveClub scarcity season specialEditionCard specialEditionCards xpMultiplier}"
-r=None
-for t in("UPCOMING","LIVE"):
-    r2=q("fixture "+t,"query{so5{so5Fixture(type:%s,sport:FOOTBALL){slug gameWeek aasmState startDate endDate cutOffDate so5Leaderboards{slug displayName}}}}"%t,lambda r:{k:v for k,v in r["so5"]["so5Fixture"].items() if k!="so5Leaderboards"})
-    if r2 and not r:r=r2
-if r:
-    A=r["so5"]["so5Fixture"]["so5Leaderboards"];print("RES nb",len(A));import re
-    E=[(x["slug"],x["displayName"]) for x in A if re.search("england|premier|france|ligue|spain|germany|bundes|laliga",x["slug"]+x["displayName"],re.I)]
-    print("RES noms",json.dumps(E or [(x["slug"],x["displayName"]) for x in A][:40],ensure_ascii=False)[:3300])
-    s=next((a for a,_ in E if "limited" in a),(E or [(A[0]["slug"],0)])[0][0]) if A else None;print("RES choisi",s)
-    B="query($s:String!){so5{so5Leaderboard(slug:$s){%s}}}"
-    if s:
-        for f in(CF,"displayedTypedRules{__typename key descriptions{title}}","displayedRules{__typename}","rules{__typename}","bonuses{key title bonusBasisPoints maxBonusBasisPoints description}","rarityType mainRarityType","teamsCap","seasonality","so5League{slug displayName}","division","benchSize","so5LeaderboardType","so5Competition{slug}","so5LineupsCount"):q(f[:40],B%f,s=s,l=2200)
-for f in("so5Lineups(first:3){nodes{id}}","so5UserFixtureResults(first:2){nodes{id}}","so5FixtureResults{id}","latestSo5Lineups{id}"):q("user "+f[:30],"query{user(slug:\"martinobrie\"){%s}}"%f,l=400)
-if r:
-    for f in('userFixtureResults(userSlug:"martinobrie"){__typename}','userFixtureResults(userSlug:"martinobrie"){so5LeaderboardContenders{nodes{so5Lineup{id}}}}','so5LeaderboardContendersForUser(userSlug:"martinobrie"){id}'):q("fx "+f[:40],"query($f:String!){so5{so5Fixture(slug:$f){%s}}}"%f,f=r["so5"]["so5Fixture"]["slug"],l=500)
+
+FX=[]
+for t in("UPCOMING","LIVE"):FX.append(api("query{so5{so5Fixture(type:%s,sport:FOOTBALL){slug}}}"%t)["so5"]["so5Fixture"]["slug"])
+B="query($s:String!){so5{so5Leaderboard(slug:$s){%s}}}"
+for lg,k in(("england","england"),("france","france"),("spain","spain"),("germany","germany")):
+    for ra in("limited","rare"):
+        s=FX[0]+"-seasonal-%s-in_season_%s_%s"%(lg,k,ra)
+        r=q("cfg "+lg+ra,B%("teamsCap cutOffDate startDate endDate so5LineupsCount "+CF),lambda r:{a:c for a,c in {**r["so5"]["so5Leaderboard"],**r["so5"]["so5Leaderboard"].pop("engineConfiguration")}.items() if c not in(None,[],{})},l=2600 if lg=="england" else 500,s=s)
+q("dates",B%"displayedTypedRules{key descriptions{title}}",lambda r:[(x["key"],[d["title"] for d in x["descriptions"]]) for x in r["so5"]["so5Leaderboard"]["displayedTypedRules"]],l=1800,s=FX[0]+"-seasonal-england-in_season_england_limited")
+q("suite","query{so5{so5Fixtures(sport:FOOTBALL,first:6){nodes{slug gameWeek aasmState cutOffDate endDate}}}}",l=1500)
+q("suite2","query{so5{so5Fixtures(sport:FOOTBALL,first:12,aasmStates:[\"opened\",\"preparing\",\"scheduled\"]){nodes{slug gameWeek aasmState cutOffDate endDate}}}}",l=1800)
+for f in("so5Fixtures(first:10){nodes{slug aasmState}}","futureSo5Fixtures{slug cutOffDate endDate}","allSo5Fixtures(first:3){nodes{slug}}","so5Leaderboards(first:1){nodes{slug}}"):q(f[:30],"query{so5{%s}}"%f,l=500)
+for u in('userFixtureResults(userSlug:"martinobrie"){__typename}','mySo5LeaderboardContenders{id}','so5LeaderboardContenders(first:2){nodes{id}}'):
+    q("fx "+u[:40],'query{so5{so5Fixture(slug:"%s"){%s}}}'%(FX[1],u),l=600)
+for u in('so5LeaderboardContenders(first:3){nodes{id}}','so5Rankings(first:2){nodes{ranking score}}','so5Lineups(page:1,pageSize:2){nodes{id}}','so5LeaderboardContenders(userSlug:"martinobrie"){nodes{id}}'):
+    q("lb "+u[:40],B%u,l=400,s=FX[1]+"-seasonal-england-in_season_england_limited")
+q("user","query{user(slug:\"martinobrie\"){zzz}}")
