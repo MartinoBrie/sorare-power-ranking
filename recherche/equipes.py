@@ -2,14 +2,14 @@ import pickle,sys,time,warnings;warnings.filterwarnings("ignore");sys.path.inser
 import numpy as np,pandas as pd
 from numba import njit
 from scipy.stats import norm,qmc
-t0=time.time();R=pickle.load(open("banque/dist.pkl","rb"));P=pd.concat([a for a,_ in R]).reset_index(drop=True);AL={k:np.concatenate([M[k] for _,M in R]) for k in R[0][1]};PO=["Goalkeeper","Defender","Midfielder","Forward"]
+t0=time.time();P,AL=pickle.load(open("banque/dist2.pkl","rb"));PO=["Goalkeeper","Defender","Midfielder","Forward"]
 y=P.score.values;kp=np.array([PO.index(q) for q in P.pos]);P["sem"]=P.date.dt.strftime("%G-%V");G=np.arange(101)
-D={"actuel":AL["actuel"],"scénarios":AL["scénarios"],"moyenne":(AL["actuel"]+AL["scénarios"])/2}
+D={k.replace(" recalé","*"):v for k,v in AL.items()}
 def moments(A):mu=A[:,1:].sum(1);return mu,np.sqrt((2*G[1:]-1)@A[:,1:].T-mu**2)
 for k,A in D.items():
     I=(y[:,None]>=G[None]);e=(A-I)**2;top=(P.p>=57).values;print(f"RES {k:10s} CRPS {e.sum(1).mean():.4f} haut {e[:,70:].sum(1).mean():.4f} tops {e[top].sum(1).mean():.4f} haut {e[top][:,70:].sum(1).mean():.4f} | tops >=80 annoncé {100*A[top][:,80].mean():.1f} réel {100*I[top][:,80].mean():.1f} | >=99 {100*A[top][:,99].mean():.1f} réel {100*I[top][:,99].mean():.1f}")
 # ---- liens entre joueurs : scores ramenés à une loi normale
-A=D["moyenne"];ix=np.clip(np.round(y).astype(int),0,100);hi=A[np.arange(len(P)),ix];lo=np.where(ix<100,A[np.arange(len(P)),np.minimum(ix+1,100)],0);rng=np.random.default_rng(0);u=1-(lo+(hi-lo)*rng.random(len(P)));z=norm.ppf(np.clip(u,.002,.998));P["z"]=z;print("RES PIT",np.histogram(u,10,(0,1))[0]/len(u))
+A=D["scén*"];ix=np.clip(np.round(y).astype(int),0,100);hi=A[np.arange(len(P)),ix];lo=np.where(ix<100,A[np.arange(len(P)),np.minimum(ix+1,100)],0);rng=np.random.default_rng(0);u=1-(lo+(hi-lo)*rng.random(len(P)));z=norm.ppf(np.clip(u,.002,.998));P["z"]=z;print("RES PIT",np.histogram(u,10,(0,1))[0]/len(u))
 def cor(P,meme):
     S=np.zeros((4,4));N=np.zeros((4,4));H=np.zeros((4,4));W={}
     for g,t in P.groupby("gid"):
@@ -28,7 +28,7 @@ sy=lambda C:np.triu(C)+np.triu(C,1).T
 CT,CA=sy(CT),sy(CA);CT[0,0]=0
 w=P.groupby("sem").z.agg(["sum","size"]);print("RES effet de la semaine (corrélation entre matchs différents)",round(float(((w["sum"]**2-w["size"]*z.var()).sum())/((w["size"]*(w["size"]-1)).sum())),5))
 # ---- équipes : recherche de la meilleure pour un palier (somme + dispersion + liens), puis chance par plusieurs calculs
-gid=pd.factorize(P.gid)[0];eq=pd.factorize(P["eq"])[0];sl=pd.factorize(P.slug)[0];mu,sd=moments(D["moyenne"]);pr=P.p.values
+gid=pd.factorize(P.gid)[0];eq=pd.factorize(P["eq"])[0];sl=pd.factorize(P.slug)[0];mu,sd=moments(D["scén*"]);muA,sdA=moments(D["actuel"]);pr=P.p.values
 @njit
 def bl(L,c,bo,mu,sd,gid,eq,kp,CT,CA):
     m=0.;v=0.;s=np.zeros(5)
@@ -75,7 +75,7 @@ def chances(L,c,bo,k,copule,Ts,CT=CT,CA=CA):
         U=norm.cdf(X)
     else:U=norm.cdf(E0)
     ii=np.clip((U*2001-.5).astype(int),0,1999);s=sum((bo[L[i]]+(.5 if i==c else 0))*TB[k][L[i]][ii[:,i]] for i in range(5));return [(s>=T).mean() for T in Ts]
-PAL={"premier-league-gb-eng":(400,430,450,550),"ligue-1-fr":(410,440,460,550),"laliga-es":(420,440,470,550),"bundesliga-de":(420,440,470,550)};CAL=[("actuel","actuel",0),("actuel+liens","actuel",1),("scén.+liens","scénarios",1),("moy.","moyenne",0),("moy.+liens","moyenne",1),("moy.+liens+adv","moyenne",2)];B=[]
+PAL={"premier-league-gb-eng":(400,430,450,550),"ligue-1-fr":(410,440,460,550),"laliga-es":(420,440,470,550),"bundesliga-de":(420,440,470,550)};CAL=[("actuel+liens","actuel",1),("scén+liens","scén",2),("scén*+liens","scén*",2),("moy*+liens","moy*",2),("scén* sans","scén*",0)];B=[];CH=[]
 def tirage(I,Ts,mode,cl,n,pw,pp,tailles):
     for _ in range(n):
         x=rng.choice(I,min(len(I),int(rng.integers(*tailles))),replace=False);bo=np.zeros(len(P));bo[x]=rng.choice(pw,len(x),p=pp);v=mu*bo;o=[x[kp[x]==k][np.argsort(-v[x[kp[x]==k]])] for k in range(4)]
@@ -87,6 +87,9 @@ def tirage(I,Ts,mode,cl,n,pw,pp,tailles):
             L,c=opt(float(T),L0.copy(),int(np.argmax(mu[L0])),can,nc,bo,mu,sd,gid,eq,kp,sl,CT,CA);tot=sum((bo[L[i]]+(.5 if i==c else 0))*y[L[i]] for i in range(5));r=[mode,cl,T,tot>=T,tot,5-len(set(gid[L]))]
             for n_,k,cp in CAL:r.append(chances(L,c,bo,k,cp,[T])[0])
             B.append(r)
+            La,ca=opt(float(T),L0.copy(),int(np.argmax(mu[L0])),can,nc,bo,muA,sdA,gid,eq,kp,sl,CT,CA*0);Lm,cm=opt(0.,L0.copy(),int(np.argmax(mu[L0])),can,nc,bo,mu,sd,gid,eq,kp,sl,CT,CA)
+            f=lambda L,c:sum((bo[L[i]]+(.5 if i==c else 0))*y[L[i]] for i in range(5))
+            CH.append((mode,cl,T,tot>=T,f(La,ca)>=T,f(Lm,cm)>=T,tot,f(La,ca),f(Lm,cm)))
 for (sem,co),t in P.groupby(["sem","comp"]):
     if len(t)>=60:tirage(t.index.values,PAL[co],"pro",sem+co[:3],30,[1.,1.05,1.07,1.1,1.12],[.1,.3,.25,.25,.1],(40,161))
 for sem,t in P.groupby("sem"):
@@ -98,7 +101,11 @@ for mode,b in B.groupby("mode"):
     b=b.copy();b["pal"]=b["T"] if mode=="arcade" else 4+b.groupby("cl")["T"].transform(lambda x:x.rank(method="dense")).astype(int)-1
     for T,t in b.groupby("pal"):
         print("RES",mode,"palier",T,"n",len(t),"groupes",t.cl.nunique(),"liés",round(t["liés"].mean(),2),"réel %.2f %%"%(100*t.y.mean())," | ".join("%s %.2f (%+.2f±%.2f) ll %.4f"%((n,100*t[n].mean())+se(t,n)+(-np.mean(t.y*np.log(t[n].clip(1e-4,1))+(1-t.y)*np.log((1-t[n]).clip(1e-4,1))),)) for n,*_ in CAL))
-    for n in("actuel+liens","moy.+liens+adv"):
+    for n in("actuel+liens","scén*+liens"):
         for k,t in b.groupby(pd.cut(b[n],[0,.01,.02,.04,.07,.1,.15,.2,.3,.45,.7,1])):
             if len(t)>60:print("RES  ",mode,n,k,len(t),"annoncé %.1f réel %.1f (%+.1f±%.1f)"%((100*t[n].mean(),100*t.y.mean())+se(t,n)))
+CH=pd.DataFrame(CH,columns="mode cl T neuf actuel moyenne tn ta tm".split());CH["pal"]=CH.groupby(["mode","cl"])["T"].transform(lambda x:x.rank(method="dense"))
+for k,t in CH.groupby(["mode","pal"]):
+    d=lambda a,b:(lambda w:(100*w["sum"].sum()/w["size"].sum(),100*(((w["sum"]-w["sum"].sum()/w["size"].sum()*w["size"])**2).sum())**.5/w["size"].sum()))((t[a].astype(float)-t[b]).groupby(t.cl).agg(["sum","size"]))
+    print("RES choix",k,"réussite : neuf %.2f actuel %.2f meilleure moyenne %.2f"%(100*t.neuf.mean(),100*t.actuel.mean(),100*t.moyenne.mean()),"| neuf-actuel %+.2f±%.2f neuf-moyenne %+.2f±%.2f"%(d("neuf","actuel")+d("neuf","moyenne")),"totaux",t[["tn","ta","tm"]].mean().round(1).tolist())
 print("RES fin",round(time.time()-t0),"s")
