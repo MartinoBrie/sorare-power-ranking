@@ -28,7 +28,7 @@ sy=lambda C:np.triu(C)+np.triu(C,1).T
 CT,CA=sy(CT),sy(CA);CT[0,0]=0
 w=P.groupby("sem").z.agg(["sum","size"]);print("RES effet de la semaine (corrélation entre matchs différents)",round(float(((w["sum"]**2-w["size"]*z.var()).sum())/((w["size"]*(w["size"]-1)).sum())),5))
 # ---- équipes : recherche de la meilleure pour un palier (somme + dispersion + liens), puis chance par plusieurs calculs
-gid=pd.factorize(P.gid)[0];eq=pd.factorize(P["eq"])[0];sl=pd.factorize(P.slug)[0];;pr=P.p.values
+gid=pd.factorize(P.gid)[0];eq=pd.factorize(P["eq"])[0];sl=pd.factorize(P.slug)[0];pr=P.p.values
 @njit
 def bl(L,c,bo,mu,sd,gid,eq,kp,CT,CA):
     m=0.;v=0.;s=np.zeros(5)
