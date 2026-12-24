@@ -178,7 +178,7 @@ K=["mode","pal","cl","g"];W=B.set_index(K+["v"]).unstack("v");ll=lambda p,y:-(y*
 for (m,pl),t in W.groupby(level=["mode","pal"]):
     cl=t.index.get_level_values("cl")
     for v in VV:print("RES",m,"palier",pl,"%-13s"%v,"annoncé %.2f réel %.2f | gain %+.2f±%.2f | total %+.2f"%((100*t["p"][v].mean(),100*t["y"][v].mean())+se(pd.Series((t["y"][v]-t["y"]["base"]).values),cl.values)+(((t["tot"][v]-t["tot"]["base"]).mean()),)))
-t=W[W.index.get_level_values("pal")<5];sz=t.groupby(level=["mode","pal"])["y"].transform("size").iloc[:,0].values;ng=t.groupby(level=["mode","pal"]).ngroups;sm=t.index.get_level_values("cl").str[:7]
+t=W[W.index.get_level_values("pal")<5];sz=pd.Series(1,index=t.index).groupby(level=["mode","pal"]).transform("size").values;ng=t.groupby(level=["mode","pal"]).ngroups;sm=t.index.get_level_values("cl").str[:7]
 for v in VV:
     z=pd.Series(((t["y"][v]-t["y"]["base"])/sz).values).groupby(sm.values).sum()/ng;u=pd.Series(((t["tot"][v]-t["tot"]["base"])/sz).values).groupby(sm.values).sum()/ng;print("RES ENSEMBLE","%-13s"%v,"réussites %+.3f±%.3f | total %+.2f±%.2f | base relative %.2f"%(100*z.sum(),100*((z-z.mean())**2).sum()**.5,u.sum(),((u-u.mean())**2).sum()**.5,100*(t["y"]["base"]/sz).sum()/ng),"semaines gagnées",int((z>0).sum()),"perdues",int((z<0).sum()))
 V=pd.DataFrame(VO,columns="v id wk p pb moy sd y".split())
