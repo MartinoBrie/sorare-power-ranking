@@ -144,7 +144,7 @@ dec=(EX[.035]["forêt prudente"]-EX[.035]["scén"])/.035
 VV={"base":(oa,sa,rb),"mél.":(om,sm,e2),"mél. 11":(oM,sM,e2),"mél.+forêt":(om,sm,e2+dec/3),"loi seule":(om,sm,rb),"moyenne seule":(oa,sa,e2)}
 VV={k:(o.astype(np.float32),sd.astype(float),m.astype(float),o.astype(np.float32).mean(1)) for k,(o,sd,m) in VV.items()};un=np.ones(len(P))
 
-o_,sd_,m_,mo_=VV["base"];rng=np.random.default_rng(9);B=[];slu=P.slug.values;lw_=P.sem.values
+o_,sd_,m_,mo_=VV["base"];rng=np.random.default_rng(9);B=[];slu=P.slug.values;lw_=0
 def meilleur(x,bo,T):
     w=m_*bo;o=[x[kp[x]==k][np.argsort(-w[x[kp[x]==k]])] for k in range(4)]
     if min(map(len,o))<1 or len(x)<6:return None
