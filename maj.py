@@ -49,9 +49,14 @@ def collecte(modes):
         S.TAUX.update(reg["config"]["exchangeRate"]["rates"]["eth"]); rar = site["raretes"]; lgs = {c["lg"] for c in site["clubs"]}
         if "galerie" in modes:
             actuel = site["set"] = reg["cardSet"]["currentSet"]
-            for g in site["galeries"]:
-                cartes = S.pages(lambda c: api(S.CARTES, slug=g["pseudo"], after=c, rarities=S.TOUTES)["user"]["cards"])
-                g["cards"] = S.gardees(cartes, actuel); neufs = sorted({c["p"] for c in g["cards"]} - set(by)); print("  galerie de %s : %d cartes, %d nouveaux joueurs" % (g["pseudo"], len(g["cards"]), len(neufs)))
+            # comptes reliés depuis la dernière mise à jour de nuit
+            for l in open("pseudos.txt", encoding="utf8"):
+                l = l.split("#")[0].strip()
+                if l and l not in [g["pseudo"] for g in site["galeries"]]: site["galeries"].append({"pseudo": l, "cards": []})
+            for i, g in enumerate(site["galeries"]):
+                try: cartes = S.pages(lambda c: api(S.CARTES, slug=g["pseudo"], after=c, rarities=S.TOUTES)["user"]["cards"])
+                except (S.ErreurAPI, KeyError, TypeError) as e: print("  galerie %d gardée :" % (i + 1), type(e).__name__); continue
+                g["cards"] = S.gardees(cartes, actuel); neufs = sorted({c["p"] for c in g["cards"]} - set(by)); print("  galerie %d : %d cartes, %d nouveaux joueurs" % (i + 1, len(g["cards"]), len(neufs)))
                 for j in S.par_lots(api, S.req_joueurs(rar), neufs, 20, "Nouveaux joueurs") if neufs else []: by[j["slug"]] = S.joueur(j, rar); site["players"].append(by[j["slug"]])
             site["cards"] = site["galeries"][0]["cards"]
         a_moi = {c["p"] for g in site["galeries"] for c in g["cards"] if c["r"] != "common"}
