@@ -22,4 +22,5 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: 22}
       - uses: denoland/setup-deno@v2
-      - run: SUPABASE_URL=https://x.supabase.co SUPABASE_SERVICE_ROLE_KEY=x deno run -A recherche/etats.ts
+      - run: SUPABASE_URL=https://x.supabase.co SUPABASE_SERVICE_ROLE_KEY=x deno run -A recherche/deploie.ts
+      - run: python3 -u recherche/deploie.py
