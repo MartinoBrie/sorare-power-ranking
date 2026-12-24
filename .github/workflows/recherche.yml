@@ -8,19 +8,11 @@ concurrency:
   group: recherche
   cancel-in-progress: true
 jobs:
-  foot:
+  essai:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache/restore@v4
-        with:
-          path: banque
-          key: banqueF-${{ github.run_id }}
-          restore-keys: banqueF-
-      - run: pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow numba
-      - run: python3 -u recherche/equipes3.py
-      - uses: actions/cache/save@v4
-        with:
-          path: banque
-          key: banqueF-${{ github.run_id }}
+      - run: python3 -u recherche/histo_eq.py
