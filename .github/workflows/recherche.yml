@@ -25,8 +25,8 @@ jobs:
           restore-keys: banqueF-
       - run: mkdir -p src && cp cache/etat.pkl src/ && pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow numba
       - run: test -s banque/st.pkl || python3 -u recherche/titus.py
+      - run: python3 -u recherche/explose.py
       - uses: actions/cache/save@v4
         with:
           path: banque
           key: banqueF-${{ github.run_id }}
-      - run: python3 -u recherche/banc.py
