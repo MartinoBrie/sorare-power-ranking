@@ -48,3 +48,22 @@ export async function galerie(id: string, slug: string, sport: "foot" | "nba") {
   await sb.from("fichiers").upsert({ nom, proprio: id, maj: new Date().toISOString(), octets: corps.length });
   return L.length;
 }
+
+// ---- Paliers et équipes en cours, lus au moment de l'appui. Rien n'est enregistré ici : la réponse va seulement à la personne connectée
+const LIGUES: Record<string, string> = { "seasonal-england": "premier-league-gb-eng", "seasonal-france": "ligue-1-fr", "seasonal-spain": "laliga-es", "seasonal-germany": "bundesliga-de" };
+const PAS = "steps{level target state}", EQ = "nodes{... on TaskLineup{id aasmState score step{target} board{... on CareerBoard{so5Competition{slug}}} taskAppearances{captain position score brut:score(withBonus:false) card{slug} game{date statusTyped}}}}";
+// deno-lint-ignore no-explicit-any
+export async function enCours(slug: string, sport: "foot" | "nba"): Promise<any> {
+  const S = sport === "nba" ? "NBA" : "FOOTBALL", pro = sport === "foot";
+  const u = (await sorare(`query($s:String!){user(slug:$s){setBoard(sport:${S},mode:CAREER){${PAS}} c:boardsLineups(sport:${S},mode:CAREER,rarity:common,first:20){${EQ}}${pro ? ` boards(sport:${S},mode:CAREER,rarities:[limited]){... on CareerBoard{so5Competition{slug} ${PAS}}} l:boardsLineups(sport:${S},mode:CAREER,rarity:limited,first:20){${EQ}}` : ""}}}`, { s: slug })).user;
+  if (!u) throw new Refus("Sorare ne trouve pas ton compte.");
+  // deno-lint-ignore no-explicit-any
+  const pas = (b: any) => (b?.steps ?? []).map((x: any) => [x.target, x.state]), eq: Record<string, any> = {};
+  for (const [mode, L] of [[pro ? "arcade" : "nba", u.c?.nodes], ["pro", u.l?.nodes]] as const) for (const x of L ?? []) {
+    const lg = mode === "pro" ? LIGUES[x?.board?.so5Competition?.slug] : ""; if (!x?.id || x.aasmState !== "READY" || lg === undefined || eq[x.id]) continue;
+    // deno-lint-ignore no-explicit-any
+    eq[x.id] = { id: x.id, m: mode, l: lg, T: x.step?.target ?? null, s: x.score ?? 0, j: (x.taskAppearances ?? []).map((a: any) => ({ c: a.card?.slug, o: a.position, k: !!a.captain, s: a.score ?? 0, b: a.brut ?? 0, d: a.game?.date, e: a.game?.statusTyped })) };
+  }
+  // deno-lint-ignore no-explicit-any
+  return { set: pas(u.setBoard), pro: Object.fromEntries((u.boards ?? []).flatMap((b: any) => LIGUES[b?.so5Competition?.slug] ? [[LIGUES[b.so5Competition.slug], pas(b)]] : [])), eq: Object.values(eq), le: Date.now() };
+}
