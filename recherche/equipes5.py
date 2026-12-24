@@ -110,22 +110,31 @@ def opt2(T,g,L,c,can,ncan,bo,mu,sd,ls,gid,eq,kp,sl,CT,CA):
 
 SC=np.sort(pickle.load(open("banque/st.pkl","rb"))[1]);NR=4096;U6=qmc.Sobol(15,seed=5).random(NR);IE2=np.clip((U6[:,:5]*2001-.5).astype(np.int64),0,1999);US=U6[:,5:10].copy();BE=SC[(U6[:,10:]*len(SC)).astype(int)].copy()
 o_,sd_,m_=VAR["base"];o64=o_.astype(np.float32);mo_=o64.mean(1)
+
+BQ=np.quantile(SC,(np.arange(200)+.5)/200)
 @njit
-def complet(L,c,T,reel,bo,o,mo,m_,sd,s,y,IE,US,BE,gid,eq,kp,CT,CA):
-    "chance de passer T, titularisations et entrées en jeu comprises ; reel : avec les vrais scores des titulaires"
+def pose(d,x,w):
+    k=int(x);a=x-k;d[k]+=w*(1-a);d[k+1]+=w*a
+@njit
+def complet(L,c,T,reel,bo,o,mo,m_,sd,s,y,force,BQ,gid,eq,kp,CT,CA):
+    "calcul exact : chaque joueur débute (sa loi) ou non (loi des remplaçants), puis toutes les sommes ; arrondi au point"
     M,V=bl(L,c,bo,m_,sd,gid,eq,kp,CT,CA);V0=0.;f=np.zeros(5)
     for i in range(5):f[i]=bo[L[i]]+(.5 if i==c else 0.);V0+=(f[i]*sd[L[i]])**2
-    e=max(.5,V/V0)**.5;n=0
-    for r in range(len(IE)):
-        t=0.
-        for i in range(5):
-            q=L[i]
-            if US[r,i]<s[q]:t+=f[i]*(y[q] if reel else m_[q]+(o[q,IE[r,i]]-mo[q])*e)
-            else:t+=f[i]*BE[r,i]
-        n+=t>=T
-    return n/len(IE)
+    e=max(.5,V/V0)**.5;z=np.zeros(1200);z[0]=1.;hz=1
+    for i in range(5):
+        q=L[i];p=1-force*(1-s[q]);d=np.zeros(260);hd=0
+        if reel:pose(d,y[q]*f[i],p);hd=int(y[q]*f[i])+2
+        else:
+            for r in range(0,2000,5):x=min(255.,max(0.,(m_[q]+(o[q,r]-mo[q])*e)*f[i]));pose(d,x,p/400);hd=max(hd,int(x)+2)
+        for r in range(200):x=BQ[r]*f[i];pose(d,x,(1-p)/200);hd=max(hd,int(x)+2)
+        n=np.zeros(1200)
+        for a in range(hd):
+            if d[a]>0:
+                for b in range(hz):n[a+b]+=d[a]*z[b]
+        z=n;hz=hz+hd
+    k=int(np.ceil(T-.5));return z[k:].sum()
 s_=np.minimum(s_,.97);ls=np.log(s_);yf=y.astype(float)
-cp=lambda L,c,T,reel,bo:complet(L,c,float(T),reel,bo,o64,mo_,m_,sd_,s_,yf,IE2,US,BE,gid,eq,kp,CT,CA)
+cp=lambda L,c,T,reel,bo,fo=1.:complet(L,c,float(T),reel,bo,o64,mo_,m_,sd_,s_,yf,fo,BQ,gid,eq,kp,CT,CA)
 rng=np.random.default_rng(3);B=[];VO=[]
 def tirage(I,Ts,mode,cl,n,pw,ppw,tailles):
     I=I[s_[I]>=.6];w1=1/s_[I];w1/=w1.sum()
@@ -144,7 +153,10 @@ def tirage(I,Ts,mode,cl,n,pw,ppw,tailles):
                 for z in can[q][:nc[q]]:
                     if sl[z] in sl[Lb]:continue
                     M=Lb.copy();M[q]=z;k=max(range(5),key=lambda k:val(M,k,T,.75,bo,m_,sd_,ls,gid,eq,kp,CT,CA));N_.append((val(M,k,T,.75,bo,m_,sd_,ls,gid,eq,kp,CT,CA),len(N_),M,k))
-            C_+=[(M,k) for _,_,M,k in sorted(N_,key=lambda a:-a[0])[:30]];R=[cp(M,k,T,False,bo) for M,k in C_];b=int(np.argmax(R));Lf,cf=C_[b];rf=cp(Lf,cf,T,True,bo);row+=[R[b],rf];B.append(row)
+            C_+=[(M,k) for _,_,M,k in sorted(N_,key=lambda a:-a[0])[:30]];R=[cp(M,k,T,False,bo) for M,k in C_];b=int(np.argmax(R));Lf,cf=C_[b];rf=cp(Lf,cf,T,True,bo);row+=[R[b],rf]
+            for fo in(.7,.4,0.):
+                b2=int(np.argmax([cp(M,k,T,False,bo,fo) for M,k in C_]));row+=[R[b2],cp(*C_[b2],T,True,bo)]
+            B.append(row)
             for (M,k),p in zip(C_,R):
                 if p>.8*R[b]:a,v=bl(M,k,bo,m_,sd_,gid,eq,kp,CT,CA);VO.append((len(B),mode,cl[:7],T,p,R[b],a,v**.5,np.exp(ls[M].sum()),cp(M,k,T,True,bo)))
 GS=(0,.5,.75,1)
@@ -155,7 +167,7 @@ for sem,t in P.groupby("sem"):
 
 
 
-NO=[str(g) for g in GS]+["complet"];C="mode cl T pal".split()+[a+g for g in NO for a in "pr"];B=pd.DataFrame(B,columns=C)
+NO=[str(g) for g in GS]+["complet","complet x0.7","complet x0.4","complet x0"];C="mode cl T pal".split()+[a+g for g in NO for a in "pr"];B=pd.DataFrame(B,columns=C)
 def se(x,cl):
     w=x.groupby(cl).agg(["sum","size"]);m=w["sum"].sum()/w["size"].sum();return 100*m,100*(((w["sum"]-m*w["size"])**2).sum())**.5/w["size"].sum()
 for (m,pl),t in B.groupby(["mode","pal"]):print("RES choix",m,"palier",pl,len(t)," || ".join("%s : annoncé %.2f réel %.2f (gain %+.2f±%.2f)"%((g,100*t["p"+g].mean(),100*t["r"+g].mean())+se(t["r"+g]-t.r0,t.cl)) for g in NO))
@@ -164,4 +176,7 @@ for lo,hi in((.98,1),(.95,.98),(.9,.95),(.8,.9)):
     t=V[(V.p/V.pb>=lo)&(V.p/V.pb<hi)];print("RES note complète, à",lo,hi,"de la meilleure",len(t),"réussite %.2f écart %+.2f±%.2f"%((100*t.y.mean(),)+se(t.r,t.wk)),"attendu %+.2f"%(100*(t.p-t.pb).mean()))
 for c in("moy","sd","s"):
     dm=lambda z:(z-z.groupby(V.id).transform("mean")).values;x,h,z=dm(V[c]),dm(V.p),dm(V.y);x=x-(x@h)/(h@h)*h;z=z-(z@h)/(h@h)*h;b=x@z/(x@x);u=pd.Series(x*(z-b*x)).groupby(V.wk.values).sum();print("RES à chance égale, critère",c,"%+.3f (t=%+.1f)"%(100*b*x.std(),b/((u**2).sum()**.5/(x@x))))
+T_=B.assign(w=1.);P_=B[B.pal<5]
+for g in NO:
+    q=P_["r"+g]-P_.r0;gr=q.groupby([P_["mode"],P_.pal]).transform("size");z=(q/gr).groupby(P_.cl.str[:7]).sum()/P_.groupby(["mode","pal"]).ngroups;print("RES ensemble",g,"gain moyen %+.2f±%.2f"%(100*z.sum(),100*((z-z.mean())**2).sum()**.5),"attendu %+.2f"%(100*((P_["p"+g]-P_.p0)/gr).sum()/P_.groupby(["mode","pal"]).ngroups))
 print("RES fin",round(time.time()-t0),"s")
