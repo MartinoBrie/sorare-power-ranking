@@ -1,11 +1,8 @@
-import { sorare } from "../serveur/functions/_commun/outils.ts";
+import { enCours, enSaison } from "../serveur/functions/_commun/outils.ts";
 const cle = Deno.env.get("SORARE_API_KEY")!;
-const essai = async (n: string, q: string) => { const r = await fetch("https://api.sorare.com/graphql", { method: "POST", headers: { "content-type": "application/json", APIKEY: cle }, body: JSON.stringify({ query: q }) }); console.log("RES", n, r.status, (await r.text()).slice(0, 420)); };
-const U = 'userFixtureResults(userSlug:"martinobrie")', T = "so5LeaderboardContenders{nodes{so5Leaderboard{slug} so5Lineup{id draft cancelledAt bonuses{key bonusBasisPoints} so5Rankings{ranking score} so5Appearances{index captain position status score brut:score(withBonus:false) anyCard{slug} anyPlayerGameStats{anyGame{date statusTyped}}}}}}";
-await essai("liste seule", `{so5{so5Fixtures(sport:FOOTBALL,first:3,aasmStates:["opened"]){nodes{gameWeek endDate}}}}`);
-await essai("liste + court", `{so5{so5Fixtures(sport:FOOTBALL,first:2,aasmStates:["opened"]){nodes{gameWeek ${U}{so5LeaderboardContenders{nodes{so5Lineup{id}}}}}}}}`);
-await essai("liste + tout", `{so5{so5Fixtures(sport:FOOTBALL,first:2,aasmStates:["opened"]){nodes{gameWeek ${U}{${T}}}}}}`);
-await essai("une + tout", `{so5{so5Fixture(slug:"football-18-22-dec-2026"){gameWeek ${U}{${T}}}}}`);
-await essai("deux alias", `{so5{a:so5Fixture(type:LIVE,sport:FOOTBALL){gameWeek endDate ${U}{${T}}} b:so5Fixture(type:UPCOMING,sport:FOOTBALL){gameWeek endDate ${U}{${T}}}}}`);
-await essai("pro", `{user(slug:"martinobrie"){boardsLineups(sport:FOOTBALL,mode:CAREER,rarity:limited,first:5){nodes{... on TaskLineup{aasmState step{target}}}}}}`);
+const T = "so5LeaderboardContenders{nodes{so5Leaderboard{slug} so5Lineup{id draft cancelledAt bonuses{key bonusBasisPoints} so5Rankings{ranking score} so5Appearances{index captain position status score brut:score(withBonus:false) anyCard{slug} anyPlayerGameStats{anyGame{date statusTyped}}}}}}";
+for (const [e, n] of [["opened", 3], ["opened", 6], ["closed", 3], ["closed", 6]]) { const r = await fetch("https://api.sorare.com/graphql", { method: "POST", headers: { "content-type": "application/json", APIKEY: cle }, body: JSON.stringify({ query: `query($s:String!){so5{so5Fixtures(sport:FOOTBALL,first:${n},aasmStates:["${e}"]){nodes{gameWeek endDate userFixtureResults(userSlug:$s){${T}}}}}}`, variables: { s: "martinobrie" } }) }); const t = await r.text(); console.log("RES", e, n, r.status, t.length, /"errors"/.test(t) ? t.slice(t.indexOf('"errors"'), t.indexOf('"errors"') + 400) : "ok"); }
+const p: Record<string, any> = {}; await enSaison("martinobrie", p, '["closed"]', 3);
+const L = Object.values(p); console.log("RES terminées", L.length);
+for (const e of L.slice(0, 3)) console.log("RES ", e.m, e.l, e.r, e.g, JSON.stringify(e.b), e.rg != null, JSON.stringify(e.j.map((j: any) => [j.o, typeof j.c, j.k, j.d?.slice(0, 10), j.e, +(j.s / (j.b || 1)).toFixed(3)])));
 Deno.exit(0);
