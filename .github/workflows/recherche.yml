@@ -8,11 +8,25 @@ concurrency:
   group: recherche
   cancel-in-progress: true
 jobs:
-  essai:
+  foot:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    env:
-      SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -u recherche/histo_eq.py
+      - uses: actions/cache/restore@v4
+        with:
+          path: cache
+          key: modele2-${{ github.run_id }}
+          restore-keys: modele2-
+      - uses: actions/cache/restore@v4
+        with:
+          path: banque
+          key: banqueF-${{ github.run_id }}
+          restore-keys: banqueF-
+      - run: mkdir -p src && cp cache/etat.pkl src/ && pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow numba
+      - run: test -s banque/st.pkl || python3 -u recherche/titus.py
+      - uses: actions/cache/save@v4
+        with:
+          path: banque
+          key: banqueF-${{ github.run_id }}
+      - run: python3 -u recherche/equipes4.py
