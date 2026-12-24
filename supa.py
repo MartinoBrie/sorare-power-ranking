@@ -57,9 +57,9 @@ def pseudos(fichier="pseudos.txt"):
 
 def publie(sport, d, force=False):
     "partie commune pour tous, galerie de chacun pour lui seul"
-    G = {g["pseudo"]: g["cards"] for g in d["galeries"]}; mes = d.get("mes") or {}; envoie("commun/%s.gz" % sport, {k: v for k, v in d.items() if k not in ("galeries", "cards", "pseudo", "mes")})
+    G = {g["pseudo"]: g["cards"] for g in d["galeries"]}; envoie("commun/%s.gz" % sport, {k: v for k, v in d.items() if k not in ("galeries", "cards", "pseudo")})
     for u in gens():
-        if u["sorare_slug"] in G: envoie("galeries/%s-%s.gz" % (u["id"], sport), {"pseudo": u["sorare_slug"], "cards": G[u["sorare_slug"]], "mes": mes.get(u["sorare_slug"], [])}, u["id"], force)
+        if u["sorare_slug"] in G: envoie("galeries/%s-%s.gz" % (u["id"], sport), {"pseudo": u["sorare_slug"], "cards": G[u["sorare_slug"]]}, u["id"], force)
 
 
 if __name__ == "__main__":
