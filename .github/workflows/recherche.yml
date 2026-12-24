@@ -15,4 +15,6 @@ jobs:
       SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -u recherche/inseason.py
+      - uses: denoland/setup-deno@v2
+      - run: SUPABASE_URL=https://x.supabase.co SUPABASE_SERVICE_ROLE_KEY=x deno run -A recherche/deploie.ts
+      - run: python3 -u recherche/arene_essai.py

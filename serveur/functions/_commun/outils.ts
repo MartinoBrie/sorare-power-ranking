@@ -64,6 +64,23 @@ export async function enCours(slug: string, sport: "foot" | "nba"): Promise<any>
     // deno-lint-ignore no-explicit-any
     eq[x.id] = { id: x.id, m: mode, l: lg, T: x.step?.target ?? null, s: x.score ?? 0, j: (x.taskAppearances ?? []).map((a: any) => ({ c: a.card?.slug, o: a.position, k: !!a.captain, s: a.score ?? 0, b: a.brut ?? 0, d: a.game?.date, e: a.game?.statusTyped })) };
   }
+  if (pro) await enSaison(slug, eq);
   // deno-lint-ignore no-explicit-any
   return { set: pas(u.setBoard), pro: Object.fromEntries((u.boards ?? []).flatMap((b: any) => LIGUES[b?.so5Competition?.slug] ? [[LIGUES[b.so5Competition.slug], pas(b)]] : [])), eq: Object.values(eq), le: Date.now() };
+}
+
+// Équipes In-Season (classements par gameweek) : ouvertes ou en cours. Une lecture ratée n'empêche pas de rendre les Streaks
+const PAYS: Record<string, string> = { england: "premier-league-gb-eng", france: "ligue-1-fr", spain: "laliga-es", germany: "bundesliga-de" };
+// deno-lint-ignore no-explicit-any
+export async function enSaison(slug: string, eq: Record<string, any>, etats = '["opened","started"]', n = 6) {
+  try {
+    const F = (await sorare(`query($s:String!){so5{so5Fixtures(sport:FOOTBALL,first:${n},aasmStates:${etats}){nodes{gameWeek endDate userFixtureResults(userSlug:$s){so5LeaderboardContenders{nodes{so5Leaderboard{slug} so5Lineup{id draft cancelledAt bonuses{key bonusBasisPoints} so5Rankings{ranking score} so5Appearances{index captain position status score brut:score(withBonus:false) anyCard{slug} anyPlayerGameStats{anyGame{date statusTyped}}}}}}}}}}}`, { s: slug })).so5.so5Fixtures.nodes;
+    for (const f of F) for (const c of f?.userFixtureResults?.so5LeaderboardContenders?.nodes ?? []) {
+      const m = /-in_season_(england|france|spain|germany)_(limited|rare)$/.exec(c?.so5Leaderboard?.slug ?? ""), x = c?.so5Lineup; if (!m || !x?.id || x.draft || x.cancelledAt) continue;
+      // deno-lint-ignore no-explicit-any
+      const A = [...(x.so5Appearances ?? [])].sort((a: any, b: any) => a.index - b.index).slice(0, 5);
+      // deno-lint-ignore no-explicit-any
+      eq[x.id] = { id: x.id, m: "is", l: PAYS[m[1]], r: m[2], T: null, g: f.gameWeek, fin: f.endDate, b: (x.bonuses ?? []).map((y: any) => [y.key, y.bonusBasisPoints]), rg: x.so5Rankings?.[0]?.ranking ?? null, s: x.so5Rankings?.[0]?.score ?? 0, j: A.map((a: any) => ({ c: a.anyCard?.slug, o: a.position, k: !!a.captain, s: a.score ?? 0, b: a.brut ?? 0, d: a.anyPlayerGameStats?.anyGame?.date ?? f.endDate, e: a.anyPlayerGameStats?.anyGame?.statusTyped ?? (a.status === "done" ? "played" : a.status) })) };
+    }
+  } catch (e) { console.error("in-season illisible", String(e).slice(0, 200)); }
 }
