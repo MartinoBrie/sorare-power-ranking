@@ -5,22 +5,25 @@ def q(n,t,f=lambda r:r,l=1500,**v):
     try:r=api(t,**v);print("RES ok",n,json.dumps(f(r),ensure_ascii=False)[:l],flush=True);return r
     except BaseException as e:print("RES non",n,str(e)[:420],flush=True)
 
-CF="engineConfiguration{activeClubs averageScores boost captain collection differentNationalities grade lineup multiGameScoreAggregator player positionStacks positions sameActiveClub scarcity season specialEditionCard specialEditionCards xpMultiplier}"
-
 
 B="query($s:String!){so5{so5Leaderboard(slug:$s){%s}}}"
-F0="football-26-29-dec-2026";FP="football-18-22-dec-2026"
-for ra in("limited","rare"):
-    r=api(B%(CF),s=F0+"-seasonal-england-in_season_england_"+ra)["so5"]["so5Leaderboard"]["engineConfiguration"]
-    for k,v in r.items():
-        if v not in(None,[],{}):print("RES cfg",ra,k,json.dumps(v)[:380],flush=True)
-NX=[x["slug"] for x in api('query{so5{so5Fixtures(sport:FOOTBALL,first:12,aasmStates:["opened","preparing","scheduled","started"]){nodes{slug gameWeek cutOffDate endDate aasmState}}}}')["so5"]["so5Fixtures"]["nodes"]]
-print("RES suite",NX)
-for lg in("england","france","spain","germany"):
-    for fx in sorted(NX)[:0]+["football-26-29-dec-2026","football-29-dec-1-jan-2026","football-1-5-jan-2027","football-5-8-jan-2027","football-8-12-jan-2027"]:
-        try:r=api(B%"cutOffDate teamsCap so5LineupsCount",s=fx+"-seasonal-%s-in_season_%s_limited"%(lg,lg))["so5"]["so5Leaderboard"];print("RES ouvert",lg,fx,r,flush=True)
-        except BaseException as e:print("RES fermé",lg,fx,str(e)[:40],flush=True)
+for lb in("26-29-dec-2026-seasonal-england-in_season_england_rare","26-29-dec-2026-seasonal-england-in_season_england_limited"):
+    r=api(B%"displayedTypedRules{key descriptions{title}}",s="football-"+lb)["so5"]["so5Leaderboard"]["displayedTypedRules"]
+    for x in r:print("RES regle",lb[-7:],x["key"],[d["title"] for d in x["descriptions"]])
 U='userFixtureResults(userSlug:"martinobrie"){so5LeaderboardContenders{nodes{so5Leaderboard{slug} so5Lineup{%s}}}}'
-for fx in(FP,"football-22-25-dec-2026",F0):
-    for f in("id","id so5Appearances{captain score brut:score(withBonus:false) bonus position card{slug power} game{date statusTyped}}","id so5Rankings{score ranking}","id so5Appearances{id}","id draft","id so5LineupBonuses{key}","id bonuses{key bonusBasisPoints}","id score","id so5Appearances{anyCard{slug power} captain score status position}"):
-        q(fx[9:20]+f[:30],'query{so5{so5Fixture(slug:"%s"){%s}}}'%(fx,U%f),lambda r:[(n["so5Leaderboard"]["slug"][-34:],json.dumps(n["so5Lineup"])[:300]) for n in r["so5"]["so5Fixture"]["userFixtureResults"]["so5LeaderboardContenders"]["nodes"]],l=430)
+def Q(fx,f):return api('query{so5{so5Fixture(slug:"%s"){%s}}}'%(fx,U%f))["so5"]["so5Fixture"]["userFixtureResults"]["so5LeaderboardContenders"]["nodes"]
+FP="football-18-22-dec-2026"
+for f in("score(withBonus:false)","bonus","playerGameScore{score}","so5Score{score}","anyGame{date}","game{date}","anyPlayer{slug}","sub","substitute","bench","index","rawScore","anyPlayerGameStats{anyGame{date}}"):
+    try:n=Q(FP,"so5Appearances{%s}"%f);print("RES ok",f,json.dumps(n[0]["so5Lineup"]["so5Appearances"][:2])[:200])
+    except BaseException as e:print("RES non",f,str(e)[30:200])
+for f in("so5Subs{id}","subs{id}","substitutes{id}","benchAppearances{id}","cancelledAt","hidden","rewardMultiplier","so5SubAppearances{id}"):
+    try:n=Q(FP,f);print("RES eq ok",f,json.dumps(n[0]["so5Lineup"])[:200])
+    except BaseException as e:print("RES eq non",f,str(e)[30:200])
+fx=[x["slug"] for x in api('query{so5{so5Fixtures(sport:FOOTBALL,first:40){nodes{slug}}}}')["so5"]["so5Fixtures"]["nodes"]]
+for f in fx[3:]:
+    try:n=Q(f,"bonuses{key bonusBasisPoints} so5Rankings{score} so5Appearances{captain score status anyCard{power rarityTyped} brut:score(withBonus:false)}")
+    except BaseException as e:print("RES x",f,str(e)[:200]);break
+    for x in n:
+        A=x["so5Lineup"]["so5Appearances"];b={y["key"]:y["bonusBasisPoints"] for y in x["so5Lineup"]["bonuses"]};print("RES eq",x["so5Leaderboard"]["slug"][-44:],b,x["so5Lineup"]["so5Rankings"][0]["score"] if x["so5Lineup"]["so5Rankings"] else None,"somme",round(sum(a["score"] or 0 for a in A),2),[(a["brut"],round(a["score"],2),a["anyCard"]["power"],int(a["captain"])) for a in A if a["brut"]][:4],flush=True)
+r=api("query($s:[String!]){players(slugs:$s){l10:averageScore(type:LAST_TEN_PLAYED_SO5_AVERAGE_SCORE) l5:averageScore(type:LAST_FIVE_SO5_AVERAGE_SCORE)}}",s=["corentin-tolisso","bukayo-saka","ousmane-dembele","erling-haaland"]);print("RES l10",r)
+r=api("query{user(slug:\"martinobrie\"){cards(first:20,sport:FOOTBALL,rarities:[rare]){nodes{power grade inSeasonEligible seasonYear}}}}");print("RES rares",r["user"]["cards"]["nodes"][:8])
