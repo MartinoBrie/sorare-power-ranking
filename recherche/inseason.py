@@ -7,19 +7,20 @@ def q(n,t,f=lambda r:r,l=1500,**v):
 
 CF="engineConfiguration{activeClubs averageScores boost captain collection differentNationalities grade lineup multiGameScoreAggregator player positionStacks positions sameActiveClub scarcity season specialEditionCard specialEditionCards xpMultiplier}"
 
-FX=[]
-for t in("UPCOMING","LIVE"):FX.append(api("query{so5{so5Fixture(type:%s,sport:FOOTBALL){slug}}}"%t)["so5"]["so5Fixture"]["slug"])
+
 B="query($s:String!){so5{so5Leaderboard(slug:$s){%s}}}"
-for lg,k in(("england","england"),("france","france"),("spain","spain"),("germany","germany")):
-    for ra in("limited","rare"):
-        s=FX[0]+"-seasonal-%s-in_season_%s_%s"%(lg,k,ra)
-        r=q("cfg "+lg+ra,B%("teamsCap cutOffDate startDate endDate so5LineupsCount "+CF),lambda r:{a:c for a,c in {**r["so5"]["so5Leaderboard"],**r["so5"]["so5Leaderboard"].pop("engineConfiguration")}.items() if c not in(None,[],{})},l=2600 if lg=="england" else 500,s=s)
-q("dates",B%"displayedTypedRules{key descriptions{title}}",lambda r:[(x["key"],[d["title"] for d in x["descriptions"]]) for x in r["so5"]["so5Leaderboard"]["displayedTypedRules"]],l=1800,s=FX[0]+"-seasonal-england-in_season_england_limited")
-q("suite","query{so5{so5Fixtures(sport:FOOTBALL,first:6){nodes{slug gameWeek aasmState cutOffDate endDate}}}}",l=1500)
-q("suite2","query{so5{so5Fixtures(sport:FOOTBALL,first:12,aasmStates:[\"opened\",\"preparing\",\"scheduled\"]){nodes{slug gameWeek aasmState cutOffDate endDate}}}}",l=1800)
-for f in("so5Fixtures(first:10){nodes{slug aasmState}}","futureSo5Fixtures{slug cutOffDate endDate}","allSo5Fixtures(first:3){nodes{slug}}","so5Leaderboards(first:1){nodes{slug}}"):q(f[:30],"query{so5{%s}}"%f,l=500)
-for u in('userFixtureResults(userSlug:"martinobrie"){__typename}','mySo5LeaderboardContenders{id}','so5LeaderboardContenders(first:2){nodes{id}}'):
-    q("fx "+u[:40],'query{so5{so5Fixture(slug:"%s"){%s}}}'%(FX[1],u),l=600)
-for u in('so5LeaderboardContenders(first:3){nodes{id}}','so5Rankings(first:2){nodes{ranking score}}','so5Lineups(page:1,pageSize:2){nodes{id}}','so5LeaderboardContenders(userSlug:"martinobrie"){nodes{id}}'):
-    q("lb "+u[:40],B%u,l=400,s=FX[1]+"-seasonal-england-in_season_england_limited")
-q("user","query{user(slug:\"martinobrie\"){zzz}}")
+F0="football-26-29-dec-2026";FP="football-18-22-dec-2026"
+for ra in("limited","rare"):
+    r=api(B%(CF),s=F0+"-seasonal-england-in_season_england_"+ra)["so5"]["so5Leaderboard"]["engineConfiguration"]
+    for k,v in r.items():
+        if v not in(None,[],{}):print("RES cfg",ra,k,json.dumps(v)[:380],flush=True)
+NX=[x["slug"] for x in api('query{so5{so5Fixtures(sport:FOOTBALL,first:12,aasmStates:["opened","preparing","scheduled","started"]){nodes{slug gameWeek cutOffDate endDate aasmState}}}}')["so5"]["so5Fixtures"]["nodes"]]
+print("RES suite",NX)
+for lg in("england","france","spain","germany"):
+    for fx in sorted(NX)[:0]+["football-26-29-dec-2026","football-29-dec-1-jan-2026","football-1-5-jan-2027","football-5-8-jan-2027","football-8-12-jan-2027"]:
+        try:r=api(B%"cutOffDate teamsCap so5LineupsCount",s=fx+"-seasonal-%s-in_season_%s_limited"%(lg,lg))["so5"]["so5Leaderboard"];print("RES ouvert",lg,fx,r,flush=True)
+        except BaseException as e:print("RES fermé",lg,fx,str(e)[:40],flush=True)
+U='userFixtureResults(userSlug:"martinobrie"){so5LeaderboardContenders{nodes{so5Leaderboard{slug} so5Lineup{%s}}}}'
+for fx in(FP,"football-22-25-dec-2026",F0):
+    for f in("id","id so5Appearances{captain score brut:score(withBonus:false) bonus position card{slug power} game{date statusTyped}}","id so5Rankings{score ranking}","id so5Appearances{id}","id draft","id so5LineupBonuses{key}","id bonuses{key bonusBasisPoints}","id score","id so5Appearances{anyCard{slug power} captain score status position}"):
+        q(fx[9:20]+f[:30],'query{so5{so5Fixture(slug:"%s"){%s}}}'%(fx,U%f),lambda r:[(n["so5Leaderboard"]["slug"][-34:],json.dumps(n["so5Lineup"])[:300]) for n in r["so5"]["so5Fixture"]["userFixtureResults"]["so5LeaderboardContenders"]["nodes"]],l=430)
