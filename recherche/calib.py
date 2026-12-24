@@ -18,6 +18,6 @@ for k in("actuel+liens","scén+liens","scén*+liens"):
     l=lo(B[k].clip(1e-4,.999)).values;Y=B.y.values.astype(float);o=np.full(len(B),np.nan);si=B["wk"].map(S.index).values;w=1/B.groupby(["wk","mode"])["y"].transform("size").values
     for i in range(8,len(S)):
         h=si<i;b=fit(l[h],Y[h],w[h]*6,8.);t=si==i;o[t]=sg(l[t]+b[0]+b[1]*(l[t]+1.5))
-    ok=np.isfinite(o);p0=B[k].clip(1e-4,.999).values;L=lambda p:-(Y*np.log(p)+(1-Y)*np.log(1-p))
+    ok=np.isfinite(o);p0=B[k].clip(1e-4,.999).values;L=lambda p,q:-(Y[q]*np.log(p[q])+(1-Y[q])*np.log(1-p[q]))
     for m in("arcade","pro"):
-        q=ok&(B["mode"]==m).values;d=pd.Series(L(p0[q])-L(o[q])).groupby(B["wk"].values[q]).mean();print("RES recalage équipe",k,m,"réel %.1f brut %.1f recalé %.1f"%(100*Y[q].mean(),100*p0[q].mean(),100*o[q].mean()),"ll %.4f -> %.4f gain/semaine %+.4f±%.4f"%(L(p0[q]).mean(),L(o[q]).mean(),d.mean(),d.std()/len(d)**.5),"dernier",b.round(2).tolist())
+        q=ok&(B["mode"]==m).values;d=pd.Series(L(p0,q)-L(o,q)).groupby(B["wk"].values[q]).mean();print("RES recalage équipe",k,m,"réel %.1f brut %.1f recalé %.1f"%(100*Y[q].mean(),100*p0[q].mean(),100*o[q].mean()),"ll %.4f -> %.4f gain/semaine %+.4f±%.4f"%(L(p0,q).mean(),L(o,q).mean(),d.mean(),d.std()/len(d)**.5),"dernier",b.round(2).tolist())
