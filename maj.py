@@ -77,6 +77,7 @@ def collecte(modes):
         for m in modes: site["maj"][m] = t
         print("  requêtes Sorare :", api.n)
     import paliers; site["paliers"] = paliers.lire(S.Api(os.environ["SORARE_API_KEY"].strip()), "foot")
+    import arene; site["arene"] = arene.lire(S.Api(os.environ["SORARE_API_KEY"].strip()), "complet" in modes) or site.get("arene")
     site["genere"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()); os.makedirs("site", exist_ok=True); os.makedirs("cache", exist_ok=True)
     json.dump(site, open(BRUT, "w", encoding="utf8"), ensure_ascii=False); json.dump(site, open("site/sorare-data.json", "w", encoding="utf8"), ensure_ascii=False)
     json.dump({"maj": site["maj"], "departs": sorted({ts(g["date"]) for c in site["clubs"] for g in c["games"] if g["cp"] == c["lg"] or g["cp"].startswith("uefa")})[:200]}, open("site/etat.json", "w"))
