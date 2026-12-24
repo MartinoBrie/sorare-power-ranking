@@ -7,7 +7,7 @@ for k in("actuel","scén","scén recalé"):
         w=(mu>=lo)&(mu<hi);d=pd.Series((y-mu)[w]);print("RES biais",k,lo,hi,int(w.sum()),"%+.2f±%.2f"%(d.mean(),d.std()/len(d)**.5),"par mois",d.groupby(P.mois.values[w]).mean().round(1).to_dict())
 B=pickle.load(open("banque/B.pkl","rb"));lo=lambda p:np.log(p/(1-p));sg=lambda x:1/(1+np.exp(-x))
 B["pal"]=B["T"];B.loc[B["mode"]=="pro","pal"]=B[B["mode"]=="pro"].groupby("cl")["T"].transform(lambda x:x.rank(method="dense"))
-B["sem"]=B.cl.str[:7];B=B[B["T"]<550];S=sorted(B["wk"].unique())
+B["wk"]=B.cl.str[:7];B=B[B["T"]<550];S=sorted(B["wk"].unique())
 print("RES par quadrimestre",B.groupby([B["mode"],pd.cut(B["wk"].map(S.index),[-1,8,17,99],labels=["1er tiers","2e","3e"])])[["y","actuel+liens","scén+liens","scén*+liens"]].mean().mul(100).round(1).to_dict("index"))
 def fit(l,Y,w,r):
     b=np.zeros(2)
