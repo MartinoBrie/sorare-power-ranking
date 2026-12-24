@@ -99,7 +99,7 @@ for sem,t in P.groupby("sem"):
 B=pd.DataFrame(B,columns="v mode cl T pal g y tot att p".split());pickle.dump(B,open("banque/B2.pkl","wb"))
 def se(x,cl):
     w=x.groupby(cl).agg(["sum","size"]);m=w["sum"].sum()/w["size"].sum();return 100*m,100*(((w["sum"]-m*w["size"])**2).sum())**.5/w["size"].sum()
-ll=lambda t:-np.log(np.where(t.y,t.p,1-t.p).clip(1e-4,1))
+ll=lambda t:pd.Series(-np.log(np.where(t.y,t.p,1-t.p).clip(1e-4,1)))
 for (m,pl),t in B.groupby(["mode","pal"]):
     ref=t[t.v=="actuel"].reset_index(drop=True)
     for v in VAR:
