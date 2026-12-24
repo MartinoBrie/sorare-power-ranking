@@ -11,8 +11,8 @@ def lire(api, force=False):
     v = json.load(open(F)) if os.path.exists(F) else {}; t = time.time()
     if v and not force and t - v.get("lu", 0) < 3 * 3600: return v
     try:
-        N = api('query{so5{so5Fixtures(sport:FOOTBALL,first:8,aasmStates:["opened","started"]){nodes{slug gameWeek startDate endDate}}}}')["so5"]["so5Fixtures"]["nodes"]; gw, conf = {}, dict(v.get("conf", {}))
-        for f in sorted(N, key=lambda f: f["gameWeek"])[:6]:
+        N = api('query{so5{so5Fixtures(sport:FOOTBALL,first:20,aasmStates:["opened","started","preparing"]){nodes{slug gameWeek startDate endDate}}}}')["so5"]["so5Fixtures"]["nodes"]; gw, conf = {}, dict(v.get("conf", {}))
+        for f in sorted(N, key=lambda f: f["gameWeek"])[:7]:
             for k, lg in PRO.items():
                 for r in ("limited", "rare"):
                     if r == "rare" and "rare" in conf and conf["rare"].get("lu", 0) > t - 86400: continue
