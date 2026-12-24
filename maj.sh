@@ -16,6 +16,7 @@ python3 -u -m modele.applique site/sorare-data.json $VITE
 python3 -u -m modele.ventes site/sorare-data.json $VENTES || echo "  ventes indisponibles, prix de repli absents"
 python3 -u -m modele.affaires site/sorare-data.json || echo "  bonnes affaires indisponibles"
 rm -f cache/histo.json cache/histo_liste.json cache/liste.json cache/d.pkl cache/r.pkl cache/m.pkl
+python3 -u suivi.py foot site/sorare-data.json || echo "  suivi annoncé / réel indisponible"
 # dépôt privé pour les comptes
 FORCE=; case "$MODES" in *complet*|*galerie*) FORCE=force;; esac
 python3 -u supa.py foot site/sorare-data.json $FORCE

@@ -17,9 +17,9 @@ def suivant(t):
 def departs():
     with urllib.request.urlopen(URL + "?t=%d" % time.time(), timeout=30) as r: return [D.datetime.fromisoformat(x.replace("Z", "+00:00")).timestamp() for x in json.load(r)["departs"]]
 def passage():
-    for c in (["git", "pull", "-q", "--ff-only"], [sys.executable, "supa.py", "pseudos"], [sys.executable, "-u", "nba_maj.py"], ["bash", "nba_pousse.sh"], [sys.executable, "supa.py", "nba", "sortie/nba.json"]):
+    for c in (["git", "pull", "-q", "--ff-only"], [sys.executable, "supa.py", "pseudos"], [sys.executable, "-u", "nba_maj.py"], ["bash", "nba_pousse.sh"], [sys.executable, "-u", "suivi.py", "nba", "sortie/nba.json"], [sys.executable, "supa.py", "nba", "sortie/nba.json"]):
         r = subprocess.run(c, timeout=1500)
-        if r.returncode and c[0] != "git": raise RuntimeError(" ".join(c[-2:]))
+        if r.returncode and c[0] != "git" and "suivi.py" not in c: raise RuntimeError(" ".join(c[-2:]))
 def main():
     t0 = time.time(); a, b = bornes(t0); n = rate = 0
     if a - t0 > 3 * 3600: return print("trop tôt")

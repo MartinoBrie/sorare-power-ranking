@@ -123,7 +123,7 @@ def main(chemin, rapide=False):
         return X
     X = net(pd.DataFrame(L).reset_index(drop=True)); XW = net(pd.DataFrame(LW)); XW = XW.set_index(XW.rang.astype(int)); XW["c_lf"], XW["c_la"], XW["c_dom"] = XW.lf - MOY, XW.la - MOY, XW.dom - .5
     P0 = mecanique(A, X, **CFG); PN = SC.predit(AW, XW, **SC.REG); P = SC.melange(P0, PN); e = []
-    P["pred"] = P.pred + .1 * (P.pred - 52).clip(lower=0)   # les tout meilleurs dépassaient leur projection, mois après mois (mesuré sur 22 000 prévisions de 2026)
+    P["pred"] = P.pred + .15 * (P.pred - 52).clip(lower=0)   # les tout meilleurs dépassent leur projection (mesuré sur 19 908 prévisions et 20 000 équipes de 2026)
     print("  score projeté : simulés", len(PN), "sur", len(P0), "| corrélation des deux modèles", round(np.corrcoef(P0.pred.loc[PN.index], PN.pred)[0, 1], 3), "| manquants", int(PN.pred.isna().sum()))
     try:   # dispersion : scores dépassés dans 95 % ... 5 % des cas ; en cas d'échec la page garde un écart moyen
         t0 = time.time(); fr = risque.foot(A, AW, lambda a, b: mecanique(a, b, **CFG), lambda a, b: SC.predit(a, b, **SC.REG), SC.melange); ok = P.pred.notna(); PQ = dict(zip(P.index[ok], fr(P.pred[ok].values, P.pdec[ok].values, P.slug[ok].values, P.pos[ok].values)))

@@ -44,6 +44,7 @@ jobs:
           python3 supa.py pseudos
           python3 -u nba_maj.py
           bash nba_pousse.sh
+          python3 -u suivi.py nba sortie/nba.json || echo "suivi indisponible"
           python3 supa.py nba sortie/nba.json
       - name: Seconde lecture juste avant un coup d'envoi
         if: steps.choix.outputs.bis != '' && steps.choix.outputs.go != ''
@@ -52,6 +53,7 @@ jobs:
           python3 supa.py pseudos
           python3 -u nba_maj.py
           bash nba_pousse.sh
+          python3 -u suivi.py nba sortie/nba.json || echo "suivi indisponible"
           python3 supa.py nba sortie/nba.json
       - uses: actions/cache/save@v4
         if: always() && steps.choix.outputs.go != ''
