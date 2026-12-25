@@ -6,7 +6,7 @@ T0=time.time();d=pickle.load(open("src/etat.pkl","rb"))[0];C=json.load(open("cac
 def garde(V):V=V[V.prim&V.comp.isin(GRANDS)&(V.gameStarted==1)&(V.date>"2025-08-01")&V.lf.notna()].sort_values("date").copy();V["mois"]=V.date.dt.strftime("%Y-%m");return V.set_index(["slug","gid"],drop=False).rename_axis(["s_","g_"]).pipe(lambda t:t[~t.index.duplicated()])
 dc=d[d.club&(d.comp!="friendlies")];V=garde(variables(d,ajuste=True));Wt=voisins(etats(dc,effets(contexte(dc),pd.Timestamp("2026-01-01",tz="UTC")),**REG),**REG);W=garde(Wt);O=[]
 for m in sorted(V.mois.unique()):
-    if m<"2025-11" or (V.mois==m).sum()<60:continue
+    if m<"2025-12" or (V.mois==m).sum()<60:continue
     k=predit(W[W.mois<m],W[W.mois==m],**REG);k=k[~k.index.duplicated()];a=mecanique(V[V.mois<m],V[V.mois==m],**CFG);p=melange(a,k);p["m1"]=a.pred;p["m2"]=k.pred.reindex(p.index)
     for c in("att","aut","ea","base","tend","long","mv","f_opp","f_env","f_part","f_part3","f_n","f_ici","f_repos","f_min_s","f_aa6","f_aa20","f_aa20_e"):
         if c in k:p["k_"+c]=k[c].reindex(p.index)
