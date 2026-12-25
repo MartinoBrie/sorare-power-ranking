@@ -19,4 +19,4 @@ jobs:
           key: banqueD-x${{ github.run_id }}
           restore-keys: banqueD-
       - run: pip install -q numpy pandas scipy scikit-learn pyarrow
-      - run: python3 -u recherche/domicile2.py
+      - run: python3 -u recherche/colonnes.py
