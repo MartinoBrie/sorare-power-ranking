@@ -15,12 +15,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
         with:
-          path: cache
-          key: modele2-${{ github.run_id }}
-          restore-keys: modele2-
-      - run: mkdir src && cp cache/etat.pkl src/ && git clone -q --depth 1 https://github.com/olbauday/FPL-Core-Insights fplci && pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
-      - run: python3 -u recherche/domicile.py
-      - uses: actions/cache/save@v4
-        with:
           path: banque
-          key: banqueD-${{ github.run_id }}
+          key: banqueD-x${{ github.run_id }}
+          restore-keys: banqueD-
+      - run: pip install -q numpy pandas scipy scikit-learn pyarrow
+      - run: python3 -u recherche/domicile2.py
