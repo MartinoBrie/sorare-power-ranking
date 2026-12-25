@@ -13,7 +13,6 @@ jobs:
     timeout-minutes: 60
     env:
       SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -u recherche/statuts.py
+      - run: python3 -u recherche/annule.py
