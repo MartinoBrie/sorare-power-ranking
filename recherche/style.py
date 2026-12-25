@@ -10,7 +10,7 @@ B["defs"]=B.total_clearance+B.interception+B.won_tackle+B.aerial_won+B.outfielde
 W=Wt[(Wt.gameStarted==1)&Wt.res.notna()&Wt.comp.isin(GRANDS)].sort_values("date").copy();z=S.reindex(pd.MultiIndex.from_arrays([W.ev,W.bp]));
 for c in S:W[c]=z[c].values/W.minsPlayed.clip(lower=30).values*90
 print("RES possession connue pour",round(W.poss.notna().mean(),2),"des titularisations, stats joueur",round(W.total_pass.notna().mean(),2))
-M=W[W.poss.notna()].drop_duplicates(["gid","eq"])[["gid","eq","adv","dom","date","poss","lf","la","comp"]].sort_values("date");M["eq"]=M["eq"].astype(str);M["adv"]=M["adv"].astype(str)
+M=W[W.poss.notna()&W.lf.notna()].drop_duplicates(["gid","eq"])[["gid","eq","adv","dom","date","poss","lf","la","comp"]].sort_values("date");M["eq"]=M["eq"].astype(str);M["adv"]=M["adv"].astype(str)
 A=np.column_stack([np.ones(len(M)),M.dom,M.lf-M.la]).astype(float);b=np.linalg.lstsq(A[:,:2],M.poss,rcond=None)[0];b2=np.linalg.lstsq(A,M.poss,rcond=None)[0];print("RES possession : domicile contre extérieur %+.1f points, à cotes égales %+.1f"%(b[1],b2[1]))
 M["rp"]=M.poss-A@b2;M["rp"]-=M.groupby("eq").rp.transform("mean")
 def D(t,dom,v):
