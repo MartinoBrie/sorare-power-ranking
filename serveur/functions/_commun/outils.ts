@@ -51,24 +51,29 @@ export async function galerie(id: string, slug: string, sport: "foot" | "nba") {
 
 // ---- Paliers et équipes en cours, lus au moment de l'appui. Rien n'est enregistré ici : la réponse va seulement à la personne connectée
 const LIGUES: Record<string, string> = { "seasonal-england": "premier-league-gb-eng", "seasonal-france": "ligue-1-fr", "seasonal-spain": "laliga-es", "seasonal-germany": "bundesliga-de" };
-const PAS = "steps{level target state}", EQ = "nodes{... on TaskLineup{id aasmState score step{target} board{... on CareerBoard{so5Competition{slug}}} taskAppearances{captain position score brut:score(withBonus:false) card{slug} game{date statusTyped}}}}";
+const PAS = "steps{level target state}", EQ = "nodes{... on TaskLineup{id aasmState cancelledAt score step{target} board{... on CareerBoard{so5Competition{slug}}} taskAppearances{captain position score brut:score(withBonus:false) card{slug} game{date statusTyped}}}}";
 // deno-lint-ignore no-explicit-any
 export async function enCours(slug: string, sport: "foot" | "nba"): Promise<any> {
   const S = sport === "nba" ? "NBA" : "FOOTBALL", pro = sport === "foot";
   const u = (await sorare(`query($s:String!){user(slug:$s){setBoard(sport:${S},mode:CAREER){${PAS}} c:boardsLineups(sport:${S},mode:CAREER,rarity:common,first:20){${EQ}}${pro ? ` boards(sport:${S},mode:CAREER,rarities:[limited]){... on CareerBoard{so5Competition{slug} ${PAS}}} l:boardsLineups(sport:${S},mode:CAREER,rarity:limited,first:20){${EQ}}` : ""}}}`, { s: slug })).user;
   if (!u) throw new Refus("Sorare ne trouve pas ton compte.");
   // deno-lint-ignore no-explicit-any
-  const pas = (b: any) => (b?.steps ?? []).map((x: any) => [x.target, x.state]), eq: Record<string, any> = {}, an: any[] = [];
+  const pas = (b: any) => (b?.steps ?? []).map((x: any) => [x.target, x.state]), eq: Record<string, any> = {}, an: any[] = [], ann: any[] = [];
+  // deno-lint-ignore no-explicit-any
+  const J = (x: any) => (x.taskAppearances ?? []).map((a: any) => ({ c: a.card?.slug, o: a.position, k: !!a.captain, s: a.score ?? 0, b: a.brut ?? 0, d: a.game?.date, e: a.game?.statusTyped }));
   for (const [mode, L] of [[pro ? "arcade" : "nba", u.c?.nodes], ["pro", u.l?.nodes]] as const) for (const x of L ?? []) {
     const lg = mode === "pro" ? LIGUES[x?.board?.so5Competition?.slug] : ""; if (!x?.id || x.aasmState !== "READY" || lg === undefined || eq[x.id]) continue;
     // deno-lint-ignore no-explicit-any
-    eq[x.id] = { id: x.id, m: mode, l: lg, T: x.step?.target ?? null, s: x.score ?? 0, j: (x.taskAppearances ?? []).map((a: any) => ({ c: a.card?.slug, o: a.position, k: !!a.captain, s: a.score ?? 0, b: a.brut ?? 0, d: a.game?.date, e: a.game?.statusTyped })) };
+    eq[x.id] = { id: x.id, m: mode, l: lg, T: x.step?.target ?? null, s: x.score ?? 0, j: J(x) };
   }
   // équipe Streaks annulée : ses cartes qui n'ont pas encore joué restent bloquées en Streaks jusqu'à la fin de leur match
-  for (const x of u.l?.nodes ?? []) if (x?.aasmState === "CANCELLED") for (const a of x.taskAppearances ?? []) if (a.card?.slug && a.game?.date && a.game.statusTyped !== "played") an.push({ c: a.card.slug, d: a.game.date, e: a.game.statusTyped });
+  for (const x of u.l?.nodes ?? []) if (x?.aasmState === "CANCELLED") {
+    const l = LIGUES[x.board?.so5Competition?.slug], j = J(x); if (l && j.some((y: any) => y.d && y.e !== "played")) ann.push({ id: x.id, m: "pro", l, T: x.step?.target ?? null, s: x.score ?? 0, x: x.cancelledAt ?? new Date().toISOString(), j });
+    for (const a of x.taskAppearances ?? []) if (a.card?.slug && a.game?.date && a.game.statusTyped !== "played") an.push({ c: a.card.slug, d: a.game.date, e: a.game.statusTyped });
+  }
   if (pro) await enSaison(slug, eq);
   // deno-lint-ignore no-explicit-any
-  return { set: pas(u.setBoard), pro: Object.fromEntries((u.boards ?? []).flatMap((b: any) => LIGUES[b?.so5Competition?.slug] ? [[LIGUES[b.so5Competition.slug], pas(b)]] : [])), eq: Object.values(eq), an, le: Date.now() };
+  return { set: pas(u.setBoard), pro: Object.fromEntries((u.boards ?? []).flatMap((b: any) => LIGUES[b?.so5Competition?.slug] ? [[LIGUES[b.so5Competition.slug], pas(b)]] : [])), eq: Object.values(eq), an, ann, le: Date.now() };
 }
 
 // Équipes In-Season (classements par gameweek) : ouvertes ou en cours. Une lecture ratée n'empêche pas de rendre les Streaks
