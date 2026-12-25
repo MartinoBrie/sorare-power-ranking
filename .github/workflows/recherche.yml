@@ -15,17 +15,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
         with:
-          path: cache
-          key: modele2-${{ github.run_id }}
-          restore-keys: modele2-
-      - run: mkdir src && cp cache/etat.pkl src/ && pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
-      - run: python3 -u recherche/pistes_base2.py
-      - uses: actions/cache/save@v4
-        with:
           path: banque
-          key: banqueP-${{ github.run_id }}
-      - run: python3 -u recherche/pistes2.py
-      - uses: actions/cache/save@v4
-        with:
-          path: banque
-          key: banqueR-${{ github.run_id }}
+          key: banqueR-x${{ github.run_id }}
+          restore-keys: banqueR-
+      - run: pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
+      - run: python3 -u recherche/pistes3.py
