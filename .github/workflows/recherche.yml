@@ -18,5 +18,10 @@ jobs:
           path: banque
           key: banqueD-x${{ github.run_id }}
           restore-keys: banqueD-
+      - uses: actions/cache/restore@v4
+        with:
+          path: cache
+          key: modele2-${{ github.run_id }}
+          restore-keys: modele2-
       - run: pip install -q numpy pandas scipy scikit-learn pyarrow
-      - run: python3 -u recherche/colonnes.py
+      - run: python3 -u recherche/style.py
