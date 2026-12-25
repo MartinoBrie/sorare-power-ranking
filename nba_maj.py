@@ -97,21 +97,30 @@ def calcule(B, J, G, actuel, api):
     XX, KK, extra = [], [], {}
     try: RAP, hr = blesses.lire({j["slug"]: j["displayName"] for j in J})
     except Exception as e: RAP, hr = {}, None; print("  rapport officiel illisible :", repr(e)[:200])
-    print("  rapport officiel :", hr, len(RAP), "joueurs"); INC = set(); ecarts = []
+    print("  rapport officiel :", hr, len(RAP), "joueurs"); INC = set(); PRO = set(); ecarts, corr = [], []
+    REM = {((by[s].get("activeClub") or {}).get("slug"), d) for s, d in RAP if s in by}  # équipes qui ont déjà rendu leur rapport pour ce jour
     for t, gs in E.items():
         der = M.eq(t)["der"]
         for (d, g), L in sorted(gs.items()):
             a = L[0][1]["anyGame"]; o = a["awayTeam"]["slug"] if a["homeTeam"]["slug"] == t else a["homeTeam"]["slug"]; dt = jour(d)
             pr = sum((proj(f) or 0) > 0 for _, f in L) >= 7; deh = {}
             for s, f in L:
-                j_et = dt.astimezone(blesses.ET).date().isoformat(); off = RAP.get((s, j_et)); act = [(i.get("status") or "").upper() for i in by[s]["activeInjuries"] or [] if not i.get("expectedEndDate") or d < i["expectedEndDate"]]
+                j_et = dt.astimezone(blesses.ET).date().isoformat(); off = RAP.get((s, j_et)); pj = (proj(f) or 0) > 0; act = by[s]["activeInjuries"] or []
+                # le rapport officiel du jour passe avant tout le reste
                 if off in ("OUT", "DOUBTFUL"):
-                    if (proj(f) or 0) > 0: ecarts.append(by[s]["displayName"])
+                    if pj: ecarts.append(by[s]["displayName"])
                     deh[s] = 1.; continue
-                if off == "QUESTIONABLE" or not off and any(x in ("GTD", "QUESTIONABLE", "DTD") for x in act): INC.add((g, s))
-                b = [i for i in by[s]["activeInjuries"] or [] if (i.get("status") or "").upper() in ("OUT", "DOUBTFUL")]
-                fin = max((i["expectedEndDate"] or "9999" for i in b), default="")
-                if (not (proj(f) or 0) > 0) if pr else (fin and d[:10] < fin[:10]): deh[s] = 1.
+                if off == "QUESTIONABLE": INC.add((g, s))
+                if off == "PROBABLE": PRO.add((g, s))
+                # sinon le statut de Sorare, jusqu'à sa date de fin : un joueur « OUT » y garde parfois une projection
+                st = {(i.get("status") or "").upper() for i in act if d < (i.get("expectedEndDate") or "9999")}; hs = st & {"OUT", "DOUBTFUL", "OFS"}
+                if not off:
+                    if hs and (t, j_et) not in REM:
+                        if pj: corr.append(by[s]["displayName"])
+                        deh[s] = 1.; continue
+                    # équipe au complet dans le rapport sans lui, ou retour prévu depuis moins de trois jours : à confirmer
+                    if hs or st & {"GTD", "QUESTIONABLE", "DTD"} or any((i.get("status") or "").upper() in ("OUT", "DOUBTFUL") and i.get("expectedEndDate") and i["expectedEndDate"] <= d and dt < jour(i["expectedEndDate"]) + D.timedelta(days=3) for i in act): INC.add((g, s))
+                if pr and not pj: deh[s] = 1.
             x, ctx = M.avant(dt, t, o, a["homeTeam"]["slug"] == t, [(s, (by[s].get("cardPositions") or [None])[0] or 0) for s, _ in L], deh)
             for (s, f), y in zip(L, x):
                 XX.append(y); KK.append(dict(g=g, t=t, d=dt, o=o, p=s, pr=int(pr), deh=int(s in deh), so=proj(f) or 0., **{"so_" + k: f[c] for c, k in zip(CP, ST)}))
@@ -126,7 +135,7 @@ def calcule(B, J, G, actuel, api):
                         f = dict(L)[s]; X2.append(z); K2.append((g, t, s)); S2.append([(proj(f) or np.nan) if pr else np.nan] + [f[c] for c in CP])
                 H.E[te].der.append(dj)
         M.eq(t)["der"] = der
-    print("  forfaits officiels pas encore vus par Sorare :", ecarts); XX = pd.DataFrame(XX); KK = pd.DataFrame(KK); XX, mi, v = nba.predit(R, XX, KK); jeux = collections.defaultdict(list)
+    print("  forfaits officiels pas encore vus par Sorare :", ecarts); print("  absents pour Sorare mais encore projetés :", len(corr), sorted(set(corr))); print("  incertains :", len(INC), "probables :", len(PRO)); XX = pd.DataFrame(XX); KK = pd.DataFrame(KK); XX, mi, v = nba.predit(R, XX, KK); jeux = collections.defaultdict(list)
     if X2:
         try:
             K2 = pd.DataFrame(K2, columns=["g", "t", "j"]); v2, m2 = nba2.prevoit(N2["R"], pd.DataFrame(X2).astype("float32"), K2, pd.DataFrame(S2, columns=nba2.SO).astype(float)); q = {k: i for i, k in enumerate(zip(KK.g, KK.p))}; anc = np.array(v, float); v = anc.copy(); mi = np.array(mi, float); nb = 0
@@ -144,7 +153,7 @@ def calcule(B, J, G, actuel, api):
         if k.deh: e, m, c = 0., 0., [0.] * 7
         else:
             e, m = float(v[i]), float(mi[i]); r = [XX["r_" + s].iloc[i] * m for s in ST]; b = sum(x * W[s] for x, s in zip(r, ST)); f = max(.5, min(1.6, e / b)) if b > 1 else 1; c = [round(x * f, 1) for x in r]
-        jeux[k.p].append(dict(id=k.g, date=k.d.strftime("%Y-%m-%dT%H:%M:%SZ"), opp=(club.get(k.o) or {}).get("shortName") or k.o, os=k.o, home=bool(XX.dom.iloc[i]), e=round(e, 1), mi=round(m, 1), mh=round(float(XX.m10.iloc[i]), 1), so=round(k.so, 1), c=c, ab=[nom(s) for n, s in extra[(k.g, k.t)] if s != k.p][:4], **({"q": QN[i]} if i in QN and not k.deh else {}), **({"out": 1} if k.deh else {"inc": 1} if (k.g, k.p) in INC else {})))
+        jeux[k.p].append(dict(id=k.g, date=k.d.strftime("%Y-%m-%dT%H:%M:%SZ"), opp=(club.get(k.o) or {}).get("shortName") or k.o, os=k.o, home=bool(XX.dom.iloc[i]), e=round(e, 1), mi=round(m, 1), mh=round(float(XX.m10.iloc[i]), 1), so=round(k.so, 1), c=c, ab=[nom(s) for n, s in extra[(k.g, k.t)] if s != k.p][:4], **({"q": QN[i]} if i in QN and not k.deh else {}), **({"out": 1} if k.deh else {"inc": 1} if (k.g, k.p) in INC else {"pb": 1} if (k.g, k.p) in PRO else {})))
     P = []
     for j in J:
         c = j.get("activeClub") or {}; b = (j["activeInjuries"] or [None])[0]; gm = sorted(jeux.get(j["slug"], []), key=lambda g: g["date"])
