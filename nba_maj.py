@@ -5,11 +5,14 @@
     python nba_maj.py           mise à jour
 """
 import collections, datetime as D, json, os, pickle, sys, time, urllib.request
+from zoneinfo import ZoneInfo
 import sorare_collecte as S
+import paliers
 from modele import blesses, nba
 from modele.nba import ST, W, jour
 F, MOD, SUI = "cache/nba.json", "cache/nba_modeles.pkl", "cache/nba_suivi.json"
-URL = "https://raw.githubusercontent.com/MartinoBrie/sorare-power-ranking/donnees/nba.json"
+MOD2 = "cache/nba2_modeles.pkl"
+URL = "https://raw.githubusercontent.com/MartinoBrie/sorare-power-ranking/donnees/nba-etat.json"
 UTC = D.timezone.utc
 QJ = "query($d:ISO8601DateTime,$f:ISO8601DateTime){competitionGames(sport:NBA,fromDate:$d,toDate:$f){competition{slug} games{... on GameOfBasketball{id date statusTyped homeScore awayScore homeTeam{slug} awayTeam{slug}}}}}"
 PJ = " ".join("projected" + k for k in ("Points", "Rebounds", "Assists", "Steals", "Blocks", "Turnovers", "ThreePointsMade", "DoubleDouble", "TripleDouble"))
@@ -68,6 +71,15 @@ def collecte(api, B):
     return actuel, G, S.par_lots(api, QP, sorted(sl), 15, "Joueurs")
 
 
+def moteur2(B):
+    "modèle nº 2 (modele/nba2.py) : sept saisons publiques rejouées ; réappris une fois par jour"
+    t0 = time.time(); an = nba.saison(D.datetime.now(UTC)) + 1; an = range(an - 6, an + 1); nba2.telecharge("cache/pub", an); H, noms = nba2.publics("cache/pub", an)
+    T, P, tard = nba2.fusion(B, H, noms); M, X, K = nba2.rejoue(H); R = pickle.load(open(MOD2, "rb")) if os.path.exists(MOD2) else None
+    if len(T) < 30 or len(H) < 5000: raise ValueError("base publique incomplète : %d équipes, %d matchs" % (len(T), len(H)))
+    if not R or "RQ" not in R or time.time() - R["t"] > 72000: R = nba2.apprend(X, K, nba2.projections(B, P, tard)); R["t"] = time.time(); pickle.dump(R, open(MOD2, "wb"))
+    print("  nouveau moteur : %d matchs dont %d pas encore publics, %d joueurs recollés, appris sur %s lignes, %d s" % (len(H), sum(r["src"] == "so" for r in H), len(P), R["n"], time.time() - t0)); return dict(M=M, T=T, P=P, R=R)
+
+
 def calcule(B, J, G, actuel, api):
     import numpy as np, pandas as pd
     t0 = time.time(); M, X, K = nba.rejoue(B); X = pd.DataFrame(X); K = pd.DataFrame(K); print("  historique rejoué en %d s" % (time.time() - t0))
@@ -79,6 +91,9 @@ def calcule(B, J, G, actuel, api):
     for j in J:
         for f in j["anyFutureGameStats"] or []:
             if f and f.get("anyGame") and f.get("anyTeam") and jour(f["anyGame"]["date"]) < now + D.timedelta(days=9): E[f["anyTeam"]["slug"]][(f["anyGame"]["date"], f["anyGame"]["id"])].append((j["slug"], f))
+    try: N2 = moteur2(B)
+    except Exception as e: N2 = None; print("  nouveau modèle indisponible, ancien utilisé :", repr(e)[:300])
+    X2, K2, S2, QN = [], [], [], {}
     XX, KK, extra = [], [], {}
     try: RAP, hr = blesses.lire({j["slug"]: j["displayName"] for j in J})
     except Exception as e: RAP, hr = {}, None; print("  rapport officiel illisible :", repr(e)[:200])
@@ -100,15 +115,36 @@ def calcule(B, J, G, actuel, api):
             x, ctx = M.avant(dt, t, o, a["homeTeam"]["slug"] == t, [(s, (by[s].get("cardPositions") or [None])[0] or 0) for s, _ in L], deh)
             for (s, f), y in zip(L, x):
                 XX.append(y); KK.append(dict(g=g, t=t, d=dt, o=o, p=s, pr=int(pr), deh=int(s in deh), so=proj(f) or 0., **{"so_" + k: f[c] for c, k in zip(CP, ST)}))
-            extra[(g, t)] = sorted(((M.normal(s), s) for s in deh if M.normal(s) >= 14 and M.J[s].h and (now - M.J[s].h[-1]["d"]).days <= 16), reverse=True)  # les absences récentes : les anciennes sont déjà dans les moyennes; M.eq(t)["der"] = dt
+            extra[(g, t)] = sorted(((M.normal(s), s) for s in deh if M.normal(s) >= 14 and M.J[s].h and (now - M.J[s].h[-1]["d"]).days <= 16), reverse=True)  # les absences récentes : les anciennes sont déjà dans les moyennes
+            M.eq(t)["der"] = dt
+            if N2 and t in N2["T"] and o in N2["T"]:
+                H, Pj, te, dj = N2["M"], N2["P"], N2["T"][t], int((dt.timestamp() - 5 * 3600) // 86400) - 10957; vus = {Pj.get(s, s) for s, _ in L}; ds = [s for s, _ in L if s not in deh]
+                ab = [z for z in [Pj.get(s, s) for s in deh] + [z for z in H.effectif(te, dj) if z not in vus] if z in H.J and H.J[z].eq == te]
+                y, _ = H.avant(dj, nba.saison(dt) + 1, te, N2["T"][o], a["homeTeam"]["slug"] == t, [Pj.get(s, s) for s in ds], ab, 3 if dt.month in (5, 6) else 2)
+                for s, z in zip(ds, y):
+                    if z is not None and z["n"] >= 3:
+                        f = dict(L)[s]; X2.append(z); K2.append((g, t, s)); S2.append([(proj(f) or np.nan) if pr else np.nan] + [f[c] for c in CP])
+                H.E[te].der.append(dj)
         M.eq(t)["der"] = der
     print("  forfaits officiels pas encore vus par Sorare :", ecarts); XX = pd.DataFrame(XX); KK = pd.DataFrame(KK); XX, mi, v = nba.predit(R, XX, KK); jeux = collections.defaultdict(list)
+    if X2:
+        try:
+            K2 = pd.DataFrame(K2, columns=["g", "t", "j"]); v2, m2 = nba2.prevoit(N2["R"], pd.DataFrame(X2).astype("float32"), K2, pd.DataFrame(S2, columns=nba2.SO).astype(float)); q = {k: i for i, k in enumerate(zip(KK.g, KK.p))}; anc = np.array(v, float); v = anc.copy(); mi = np.array(mi, float); nb = 0
+            for g, p, e, m in zip(K2.g, K2.j, v2, m2):
+                i = q[(g, p)]; gros = abs(e - anc[i]) > 4; nb += gros; v[i] = (e + anc[i]) / 2 if gros else e; mi[i] = (m + mi[i]) / 2 if gros else m
+            try:
+                from modele import risque
+                pj = np.array([v[q[k]] for k in zip(K2.g, K2.j)]); qq = nba2.dispersion(N2["R"], pd.DataFrame(X2), [N2["P"].get(z, z) for z in K2.j], pj); QN = {q[k]: risque.tasse(w) for k, w in zip(zip(K2.g, K2.j), qq)}
+                print("  dispersion : score à 20 %% moins projection, de %s" % np.quantile(qq[:, 6] - pj, (.05, .5, .95)).round(1))
+            except Exception as e: print("  dispersion indisponible :", repr(e)[:300])
+            print("  nouveau modèle : %d prévisions, écart moyen avec l'ancien %.2f, gros désaccords %d" % (len(K2), float(np.abs(v2 - np.array([anc[q[k]] for k in zip(K2.g, K2.j)])).mean()), nb))
+        except Exception as e: print("  nouveau modèle en échec, ancien utilisé :", repr(e)[:300])
     nom = lambda s: by[s]["displayName"] if s in by else s
     for i, k in enumerate(KK.itertuples()):
         if k.deh: e, m, c = 0., 0., [0.] * 7
         else:
             e, m = float(v[i]), float(mi[i]); r = [XX["r_" + s].iloc[i] * m for s in ST]; b = sum(x * W[s] for x, s in zip(r, ST)); f = max(.5, min(1.6, e / b)) if b > 1 else 1; c = [round(x * f, 1) for x in r]
-        jeux[k.p].append(dict(id=k.g, date=k.d.strftime("%Y-%m-%dT%H:%M:%SZ"), opp=(club.get(k.o) or {}).get("shortName") or k.o, os=k.o, home=bool(XX.dom.iloc[i]), e=round(e, 1), mi=round(m, 1), mh=round(float(XX.m10.iloc[i]), 1), so=round(k.so, 1), c=c, ab=[nom(s) for n, s in extra[(k.g, k.t)] if s != k.p][:4], **({"out": 1} if k.deh else {"inc": 1} if (k.g, k.p) in INC else {})))
+        jeux[k.p].append(dict(id=k.g, date=k.d.strftime("%Y-%m-%dT%H:%M:%SZ"), opp=(club.get(k.o) or {}).get("shortName") or k.o, os=k.o, home=bool(XX.dom.iloc[i]), e=round(e, 1), mi=round(m, 1), mh=round(float(XX.m10.iloc[i]), 1), so=round(k.so, 1), c=c, ab=[nom(s) for n, s in extra[(k.g, k.t)] if s != k.p][:4], **({"q": QN[i]} if i in QN and not k.deh else {}), **({"out": 1} if k.deh else {"inc": 1} if (k.g, k.p) in INC else {})))
     P = []
     for j in J:
         c = j.get("activeClub") or {}; b = (j["activeInjuries"] or [None])[0]; gm = sorted(jeux.get(j["slug"], []), key=lambda g: g["date"])
@@ -138,7 +174,7 @@ def calcule(B, J, G, actuel, api):
     f = np.array([x[:4] for x in U["f"] if x[1] and x[2] is not None], float); sui = dict(n=len(f), e=[round(float(np.abs(f[:, i] - f[:, 3]).mean()), 2) for i in range(3)]) if len(f) > 200 else None
     st = collections.Counter(p["bl"][1] for p in P if "bl" in p); print("  statuts d'absence :", dict(st)); print("  projetés :", sum(bool(p["games"]) for p in P), "clubs", len(clubs))
     os.makedirs("sortie", exist_ok=True)
-    json.dump({"v": 1, "sport": "nba", "maj": round(time.time()), "genere": now.isoformat(), "set": actuel, "galeries": G, "players": P, "clubs": clubs, "suivi": sui, "rapport": hr.isoformat() if hr else None}, open("sortie/nba.json", "w"), ensure_ascii=False, separators=(",", ":"))
+    json.dump({"v": 1, "sport": "nba", "maj": round(time.time()), "genere": now.isoformat(), "set": actuel, "galeries": G, "players": P, "clubs": clubs, "suivi": sui, "paliers": paliers.lire(api, "nba"), "rapport": hr.isoformat() if hr else None}, open("sortie/nba.json", "w"), ensure_ascii=False, separators=(",", ":"))
     print("  écrit : %d Ko" % (os.path.getsize("sortie/nba.json") // 1024)); return KK, v
 
 
@@ -146,16 +182,18 @@ def choix(mode):
     """à la demande : oui. Sinon : toutes les 3 h, et tous les quarts d'heure dès 7 h avant le premier match jusqu'au dernier de la nuit"""
     try:
         with urllib.request.urlopen(URL + "?t=%d" % time.time(), timeout=30) as f: d = json.load(f)
-        t = time.time(); dep = {jour(g["date"]).timestamp() for c in d["clubs"] for g in c["games"]}; age = (t - d["maj"]) / 3600
-        go = mode or age > 2.9 or any(0 < x - t < 7 * 3600 for x in dep) and age > .15
+        t = time.time(); p = D.datetime.fromtimestamp(t, ZoneInfo("Europe/Paris")); soir = (p.hour, p.minute) >= (20, 0) or (p.hour, p.minute) < (4, 30)  # la soirée est tenue par nba_soir.py ; ici, secours s'il s'arrête
+        dep = {jour(x).timestamp() for x in d["departs"]}; age = (t - d["maj"]) / 3600
+        go = mode or age > 2.9 or any(0 < x - t < 7 * 3600 for x in dep) and age > (.45 if soir else .15)
         # tout près d'un coup d'envoi, une seconde lecture quelques minutes plus tard
-        bis = any(0 < x - t < 5400 for x in dep)
+        bis = not soir and any(0 < x - t < 5400 for x in dep)
     except Exception as e: print(e); go, bis = True, False
     print("go =", bool(go), "bis =", bis)
     with open(os.environ.get("GITHUB_OUTPUT", os.devnull), "a") as f: f.write("go=%s\nbis=%s\n" % ("1" if go else "", "1" if bis else ""))
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] != ["choix"]: from modele import nba2  # a besoin de numpy, absent pendant le choix
     if sys.argv[1:2] == ["choix"]: choix((sys.argv[2:] or [""])[0])
     else:
         api = S.Api(os.environ["SORARE_API_KEY"].strip()); os.makedirs("cache", exist_ok=True)
