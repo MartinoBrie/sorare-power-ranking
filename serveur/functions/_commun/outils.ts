@@ -78,11 +78,11 @@ export async function enCours(slug: string, sport: "foot" | "nba"): Promise<any>
 
 // Équipes In-Season (classements par gameweek) : ouvertes ou en cours. Une lecture ratée n'empêche pas de rendre les Streaks
 const PAYS: Record<string, string> = { england: "premier-league-gb-eng", france: "ligue-1-fr", spain: "laliga-es", germany: "bundesliga-de" };
-export const EQ_IS = "gameWeek endDate userFixtureResults(userSlug:$s){so5LeaderboardContenders{nodes{so5Leaderboard{slug} so5Lineup{id draft cancelledAt bonuses{key bonusBasisPoints} so5Rankings{ranking score} so5Appearances{index captain position status score brut:score(withBonus:false) anyCard{slug} anyPlayerGameStats{anyGame{date statusTyped}}}}}}}";
+export const EQ_IS = "gameWeek endDate so5LineupsPaginated(userSlug:$s,first:20){nodes{id draft cancelledAt so5Leaderboard{slug} bonuses{key bonusBasisPoints} so5Rankings{ranking score} so5Appearances{index captain position status score brut:score(withBonus:false) anyCard{slug} anyPlayerGameStats{anyGame{date statusTyped}}}}}";
 // deno-lint-ignore no-explicit-any
 export function rangeIS(F: any[], eq: Record<string, any>) {
-  for (const f of F) for (const c of f?.userFixtureResults?.so5LeaderboardContenders?.nodes ?? []) {
-    const m = /-in_season_(england|france|spain|germany)_(limited|rare)$/.exec(c?.so5Leaderboard?.slug ?? ""), x = c?.so5Lineup; if (!m || !x?.id || x.draft || x.cancelledAt) continue;
+  for (const f of F) for (const x of f?.so5LineupsPaginated?.nodes ?? []) {   // visible avant la fermeture des inscriptions, contrairement aux résultats
+    const m = /-in_season_(england|france|spain|germany)_(limited|rare)$/.exec(x?.so5Leaderboard?.slug ?? ""); if (!m || !x?.id || x.draft || x.cancelledAt) continue;
     // deno-lint-ignore no-explicit-any
     const A = [...(x.so5Appearances ?? [])].sort((a: any, b: any) => a.index - b.index).slice(0, 5);
     // deno-lint-ignore no-explicit-any
