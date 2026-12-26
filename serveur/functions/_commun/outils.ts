@@ -94,3 +94,25 @@ export async function enSaison(slug: string, eq: Record<string, any>) {
   try { rangeIS((await sorare(`query($s:String!){so5{so5Fixtures(sport:FOOTBALL,first:5,aasmStates:["opened","started"]){nodes{${EQ_IS}}}}}`, { s: slug })).so5.so5Fixtures.nodes, eq); }
   catch (e) { console.error("in-season illisible", String(e).slice(0, 200)); }
 }
+
+// Équipes Arcade et NBA : Sorare n'en montre plus la composition. La page envoie les cartes de l'équipe, on lit seulement les scores publics des joueurs.
+// d : date du match déjà connue ; sinon premier match à partir de « de ». b : score sans aucun bonus
+const POSTES = new Set(["Goalkeeper", "Defender", "Midfielder", "Forward"]);
+// deno-lint-ignore no-explicit-any
+export async function scores(sport: "foot" | "nba", E: any[]) {
+  const nb = sport === "nba", R: Record<string, unknown[]> = {}, L = E.slice(0, 8).flatMap((e: any) => (Array.isArray(e?.j) ? e.j : []).slice(0, 5).map((j: any, i: number) => ({ id: String(e.id).slice(0, 80), i, c: String(j?.c ?? "").slice(0, 160), o: String(j?.o ?? ""), d: Date.parse(j?.d) || 0, de: Number(e.de) || 0 })));
+  // une demande par poste : Sorare note différemment un même joueur selon le poste de la carte
+  await Promise.all([...new Set(L.map((x) => nb || !POSTES.has(x.o) ? "" : x.o))].map(async (o) => {
+    const T = L.filter((x) => (nb || !POSTES.has(x.o) ? "" : x.o) === o);
+    // deno-lint-ignore no-explicit-any
+    const V = new Map<string, any>((await sorare(`query($c:[String!]!){anyCards(slugs:$c){slug anyPlayer{playerGameScores(last:6${o ? ",position:" + o : ""}){score anyGame{date statusTyped}} anyFutureGameStats(first:4){... on ${nb ? "PlayerGameStatsBasketball" : "PlayerGameStats"}{anyGame{date statusTyped}}}}}}`, { c: [...new Set(T.map((x) => x.c))] })).anyCards.map((c: any) => [c.slug, c.anyPlayer]));
+    for (const x of T) {
+      const p = V.get(x.c), M = new Map<number, { d: string; e: string; b: number }>();
+      for (const g of p?.anyFutureGameStats ?? []) if (g?.anyGame?.date) M.set(Date.parse(g.anyGame.date), { d: g.anyGame.date, e: g.anyGame.statusTyped, b: 0 });
+      for (const g of p?.playerGameScores ?? []) if (g?.anyGame?.date) M.set(Date.parse(g.anyGame.date), { d: g.anyGame.date, e: g.anyGame.statusTyped, b: g.score ?? 0 });
+      const G = [...M].sort((a, b) => a[0] - b[0]), g = x.d ? M.get(x.d) ?? G.filter((y) => Math.abs(y[0] - x.d) < 36 * 36e5).sort((a, b) => Math.abs(a[0] - x.d) - Math.abs(b[0] - x.d))[0]?.[1] : G.find((y) => y[0] >= x.de)?.[1];
+      (R[x.id] ??= [])[x.i] = g ?? null;
+    }
+  }));
+  return R;
+}

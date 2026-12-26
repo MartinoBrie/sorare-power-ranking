@@ -1,4 +1,4 @@
-import { CORS, DEPOT, enCours, env, galerie, Refus, rep, sb, SITE } from "../_commun/outils.ts";
+import { CORS, DEPOT, enCours, env, galerie, Refus, rep, sb, scores, SITE } from "../_commun/outils.ts";
 const DELAI = 60 * 60e3, MODES: Record<string, [string, string]> = { prix: ["maj.yml", "prix"], matchs: ["maj.yml", "matchs"], complet: ["maj.yml", "complet"], nba: ["nba.yml", "nba"] };
 const gh = (p: string, body?: unknown) => fetch(`https://api.github.com/repos/${DEPOT}/actions/${p}`, { method: body ? "POST" : "GET", headers: { Accept: "application/vnd.github+json", "User-Agent": "gameweek", Authorization: "Bearer " + env("GH_JETON") }, body: body ? JSON.stringify(body) : undefined });
 Deno.serve(async (req) => {
@@ -27,7 +27,9 @@ Deno.serve(async (req) => {
     }
     if (action === "equipes") {
       if (!moi.sorare_slug) throw new Refus("Relie d'abord ton compte Sorare.");
-      return rep(await enCours(moi.sorare_slug, a.sport === "nba" ? "nba" : "foot"));
+      const sport = a.sport === "nba" ? "nba" : "foot", suivre = Array.isArray(a.suivi) && a.suivi.length;
+      const [r, suivi] = await Promise.all([enCours(moi.sorare_slug, sport), suivre ? scores(sport, a.suivi).catch((e) => { console.error("suivi illisible", String(e).slice(0, 200)); return null; }) : null]);
+      return rep({ ...r, suivi });
     }
     if (moi.role !== "admin") throw new Refus("Réservé à l'administrateur.", 403);
     if (action === "admin") {
