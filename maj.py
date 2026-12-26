@@ -49,9 +49,14 @@ def collecte(modes):
         S.TAUX.update(reg["config"]["exchangeRate"]["rates"]["eth"]); rar = site["raretes"]; lgs = {c["lg"] for c in site["clubs"]}
         if "galerie" in modes:
             actuel = site["set"] = reg["cardSet"]["currentSet"]
-            for g in site["galeries"]:
-                cartes = S.pages(lambda c: api(S.CARTES, slug=g["pseudo"], after=c, rarities=S.TOUTES)["user"]["cards"])
-                g["cards"] = S.gardees(cartes, actuel); neufs = sorted({c["p"] for c in g["cards"]} - set(by)); print("  galerie de %s : %d cartes, %d nouveaux joueurs" % (g["pseudo"], len(g["cards"]), len(neufs)))
+            # comptes reliés depuis la dernière mise à jour de nuit
+            for l in open("pseudos.txt", encoding="utf8"):
+                l = l.split("#")[0].strip()
+                if l and l not in [g["pseudo"] for g in site["galeries"]]: site["galeries"].append({"pseudo": l, "cards": []})
+            for i, g in enumerate(site["galeries"]):
+                try: cartes = S.pages(lambda c: api(S.CARTES, slug=g["pseudo"], after=c, rarities=S.TOUTES)["user"]["cards"])
+                except (S.ErreurAPI, KeyError, TypeError) as e: print("  galerie %d gardée :" % (i + 1), type(e).__name__); continue
+                g["cards"] = S.gardees(cartes, actuel); neufs = sorted({c["p"] for c in g["cards"]} - set(by)); print("  galerie %d : %d cartes, %d nouveaux joueurs" % (i + 1, len(g["cards"]), len(neufs)))
                 for j in S.par_lots(api, S.req_joueurs(rar), neufs, 20, "Nouveaux joueurs") if neufs else []: by[j["slug"]] = S.joueur(j, rar); site["players"].append(by[j["slug"]])
             site["cards"] = site["galeries"][0]["cards"]
         a_moi = {c["p"] for g in site["galeries"] for c in g["cards"] if c["r"] != "common"}
@@ -71,6 +76,8 @@ def collecte(modes):
                 n, p = S.joueur(j, []), by[j["slug"]]; p.update({k: v for k, v in n.items() if k not in ("price", "posc")})
         for m in modes: site["maj"][m] = t
         print("  requêtes Sorare :", api.n)
+    import paliers; site["paliers"] = paliers.lire(S.Api(os.environ["SORARE_API_KEY"].strip()), "foot")
+    import arene; site["arene"] = arene.lire(S.Api(os.environ["SORARE_API_KEY"].strip()), "complet" in modes) or site.get("arene")
     site["genere"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()); os.makedirs("site", exist_ok=True); os.makedirs("cache", exist_ok=True)
     json.dump(site, open(BRUT, "w", encoding="utf8"), ensure_ascii=False); json.dump(site, open("site/sorare-data.json", "w", encoding="utf8"), ensure_ascii=False)
     json.dump({"maj": site["maj"], "departs": sorted({ts(g["date"]) for c in site["clubs"] for g in c["games"] if g["cp"] == c["lg"] or g["cp"].startswith("uefa")})[:200]}, open("site/etat.json", "w"))
