@@ -19,4 +19,4 @@ jobs:
           key: banqueR-x${{ github.run_id }}
           restore-keys: banqueR-
       - run: pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
-      - run: python3 -u recherche/pistes3.py
+      - run: python3 -u recherche/pistes4.py
