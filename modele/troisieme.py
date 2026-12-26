@@ -9,7 +9,7 @@ from scipy.stats import poisson
 from .score import PO, GRANDS, EUROPE, ridge
 from .bzzoiro import CHAMPS, PLUS
 NUM = [c for c in PLUS if c not in ("rating", "market_value_eur")] + ["key_pass", "total_shots", "expected_goals", "expected_assists"]
-LV, PART, PLAFOND, ETIRE = np.array([35, 60, 70, 80, 90, 100.]), .6, 3., .25
+LV, PART, PLAFOND, ETIRE = np.array([35, 60, 70, 80, 90, 100.]), .6, 3., .3
 FX = ["f_mv", "f_part", "f_part3", "f_env", "f_opp", "f_min_s", "f_n", "f_ici", "f_repos", "f_l5", "f_l15", "lf", "la", "dom"]
 COL = ["q%d_%s" % (h, c) for h in (8, 25) for c in NUM + ["m"]] + ["b6", "b20", "b45", "txg", "txa", "tpen", "tsot", "tshot", "note"] + FX
 

@@ -15,16 +15,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
         with:
-          path: cache
-          key: modele2-${{ github.run_id }}
-          restore-keys: modele2-
-      - run: mkdir src && cp cache/etat.pkl src/ && pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
-      - run: python3 -u recherche/verif3.py
-      - uses: actions/cache/save@v4
-        with:
           path: banque
-          key: banqueV-${{ github.run_id }}
-      - run: python3 -u recherche/verif4.py
+          key: banqueV-x${{ github.run_id }}
+          restore-keys: banqueV-
+      - run: pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
+      - run: python3 -u recherche/verif5.py
   nba:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -32,5 +27,4 @@ jobs:
       SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
     steps:
       - uses: actions/checkout@v4
-      - uses: denoland/setup-deno@v2
-      - run: SUPABASE_URL=https://x.supabase.co SUPABASE_SERVICE_ROLE_KEY=x deno run -A recherche/nba_eq.ts
+      - run: python3 -u recherche/nba_eq.py
