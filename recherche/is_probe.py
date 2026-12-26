@@ -6,17 +6,21 @@ def g(n,x,all=1,f=lambda r:r):
     except BaseException as e:
         m=str(e).replace("\n"," ")
         if all or "Did you mean" in m or "doesn't exist" not in m:print("RES non",n,m[:260])
-N=api('{so5{so5Fixtures(sport:FOOTBALL,first:6,aasmStates:["opened","started"]){nodes{slug gameWeek seasonGameWeek aasmState startDate cutOffDate}}}}')["so5"]["so5Fixtures"]["nodes"]
-for x in N:print("RES",x)
-U='userSlug:"martinobrie"'
-for x in N[:4]:
-    s=x["slug"];F='{so5{so5Fixture(slug:"%s"){%%s}}}'%s
-    g(s+" contenders",F%("userFixtureResults(%s){so5LeaderboardContenders{nodes{so5Leaderboard{slug} so5Lineup{id draft cancelledAt}}}}"%U))
-s=[x for x in N if x["seasonGameWeek"]==43] or N;s=s[0]["slug"];F='{so5{so5Fixture(slug:"%s"){%%s}}}'%s
-for f in("so5Lineups","mySo5Lineups","userSo5Lineups","lineups","so5LeaderboardsForUser","so5LineupsForUser","upcomingLineups","so5LineupsCount"):g("fixture "+f,F%(f+"{__typename}"),0)
-for f in("so5Lineups","lineups","liveLineups","upcomingLineups","so5LineupsCount","contenders","hasLineups","rewards","so5Rankings"):g("resultats "+f,F%("userFixtureResults(%s){%s{__typename}}"%(U,f)),0)
-L=s+"-seasonal-england-in_season_england_limited"
-for f in('mySo5Lineups{id}','so5Lineups(%s){id}'%U,'so5LineupsPaginated(first:2){nodes{id}}','so5Lineups(first:2){nodes{id}}','so5RankingsPaginated(first:2){nodes{id}}','so5LineupsCount','so5Rankings(first:2){nodes{so5Lineup{id user{slug}}}}','userLineups(%s){id}'%U,'contenders{id}'):g("classement "+f[:34],'{so5{so5Leaderboard(slug:"%s"){slug %s}}}'%(L,f),0,lambda r:{k:(len(v.get("nodes",[])) if isinstance(v,dict) else v) for k,v in r["so5"]["so5Leaderboard"].items()})
-for f in("so5Lineups(first:5)","liveSo5Lineups","upcomingSo5Lineups(first:5)","so5LineupsForFixture","currentSo5Lineups"):g("user "+f,'{user(slug:"martinobrie"){%s{nodes{id}}}}'%f,0)
-c=json.load(open("recherche/c.json"))if os.path.exists("recherche/c.json") else None
-for f in("liveSo5Lineup{id}","openSo5Lineup{id}","so5LineupsCount","liveSo5Lineups{id}","so5Lineups{id}","currentSo5Lineup{id}","upcomingSo5Lineup{id}","so5Appearances(first:2){nodes{id}}","lineups{id}","blockchainId liveSo5Lineup{id}"):g("carte "+f,'{user(slug:"martinobrie"){footballCards:anyCards(first:3,sport:FOOTBALL,rarities:[limited]){nodes{%s}}}}'%f,0)
+
+L="football-26-29-dec-2026-seasonal-england-in_season_england_limited"
+C='{so5{so5Leaderboard(slug:"%s"){%%s}}}'%L
+for a in("zz:1",):
+    for f in("so5Lineup","so5LineupsPaginated","so5RankingsPaginated","so5Rankings"):g("args "+f,C%(f+"(%s){__typename}"%a))
+g("so5Lineup nu",C%"so5Lineup{id}")
+for f in("so5Lineup","so5LineupsPaginated","so5Rankings","so5RankingsPaginated"):
+    for a in('userSlug:"martinobrie"','slug:"martinobrie"','user:"martinobrie"','query:"martinobrie"','search:"martinobrie"','usersSlugs:["martinobrie"]','userSlugs:["martinobrie"]','id:"x"'):
+        try:r=api(C%("%s(%s){__typename %s}"%(f,a,"nodes{id}" if f!="so5Lineup" else "id")))["so5"]["so5Leaderboard"];print("RES OK",f,a,json.dumps(r)[:200])
+        except BaseException as e:
+            m=str(e).replace("\n"," ")
+            if "doesn't accept argument" not in m:print("RES non",f,a,m[:240])
+F='{so5{so5Fixture(slug:"football-26-29-dec-2026"){%s}}}'
+g("fixture so5LineupsPaginated args",F%"so5LineupsPaginated(zz:1){__typename}")
+for a in('userSlug:"martinobrie"','first:2','usersSlugs:["martinobrie"]','userSlug:"martinobrie",first:10','userSlug:"martinobrie",draft:false'):
+    g("fixture pag "+a,F%("so5LineupsPaginated(%s){nodes{id draft so5Leaderboard{slug} user{slug}}}"%a),1,lambda r:[(x["draft"],x["so5Leaderboard"],x["user"]["slug"]=="martinobrie") for x in r["so5"]["so5Fixture"]["so5LineupsPaginated"]["nodes"]][:6])
+g("resultats args",F%'userFixtureResults(userSlug:"martinobrie"){so5LeaderboardContenders(first:50){nodes{so5Leaderboard{slug} so5Lineup{id draft}}}}')
+for f in("so5LeaderboardContendersCount","mySo5Lineups{id}","so5LineupsCount","eligibleForReward","upcoming","lineupsCount","so5Lineups{id}"):g("resultats "+f,F%('userFixtureResults(userSlug:"martinobrie"){%s}'%f),0)
