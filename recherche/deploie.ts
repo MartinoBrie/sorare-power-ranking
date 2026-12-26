@@ -1,5 +1,10 @@
-import { enCours, enSaison } from "../serveur/functions/_commun/outils.ts";
-const p: Record<string, any> = {}; await enSaison("martinobrie", p); const L = Object.values(p); console.log("RES in-season", L.length);
-for (const e of L) console.log("RES ", e.l, e.r, e.g, e.fin, JSON.stringify(e.b), e.rg, JSON.stringify(e.j.map((j: any) => [j.o?.slice(0, 3), !!j.c, j.k, j.d, j.e])));
-const t = Date.now(), r = await enCours("martinobrie", "foot"); console.log("RES tout", r.eq.length, r.ann.length, Date.now() - t, "ms");
-if (!L.length) Deno.exit(1); Deno.exit(0);
+import { sorare, scores } from "../serveur/functions/_commun/outils.ts";
+const P: any[] = (await sorare(`{user(slug:"martinobrie"){boardsLineups(sport:FOOTBALL,mode:CAREER,rarity:limited,first:20){nodes{... on TaskLineup{id aasmState taskAppearances{captain position score brut:score(withBonus:false) card{slug power} game{date statusTyped}}}}}}}`, {})).user.boardsLineups.nodes.filter((x: any) => x.taskAppearances.every((a: any) => a.game));
+const t = Date.now(), R: any = await scores("foot", P.slice(0, 8).map((x) => ({ id: x.id, j: x.taskAppearances.map((a: any) => ({ c: a.card.slug, o: a.position, d: a.game.date })) }))); console.log("RES equipes", Math.min(8, P.length), Date.now() - t, "ms");
+let n = 0, ok = 0, st = 0, f = 0, so: any = {};
+for (const x of P.slice(0, 8)) x.taskAppearances.forEach((a: any, i: number) => { const r = R[x.id][i]; n++; if (r && Math.abs(r.b - (a.brut ?? 0)) < .06) ok++; else console.log("RES ecart", a.position, a.game.statusTyped, r?.e, r ? (r.b - a.brut).toFixed(1) : "absent"); if (r?.e === a.game.statusTyped) st++; const s = (a.brut ?? 0) * (Number(a.card.power) + (a.captain ? .5 : 0)); if (Math.abs(s - (a.score ?? 0)) < .06) f++; else console.log("RES formule", a.captain, ((a.score ?? 0) / (a.brut || 1) - Number(a.card.power)).toFixed(3)); });
+console.log("RES scores identiques", ok, "statuts", st, "formule", f, "sur", n);
+const N = (await sorare(`{user(slug:"martinobrie"){cards(first:5,sport:NBA,rarities:[common]){nodes{slug}} f:cards(first:5,sport:FOOTBALL,rarities:[common]){nodes{slug anyPositions}}}}`, {})).user;
+const q: any = await scores("nba", [{ id: "n", de: Date.now() - 2 * 864e5, j: N.cards.nodes.map((x: any) => ({ c: x.slug })) }]); console.log("RES nba", q.n.map((x: any) => x && [x.d, x.e]));
+const z: any = await scores("foot", [{ id: "f", de: Date.now() - 2 * 864e5, j: N.f.nodes.map((x: any) => ({ c: x.slug, o: x.anyPositions[0] })) }]); console.log("RES foot", z.f.map((x: any) => x && [x.d, x.e]));
+if (ok < n) Deno.exit(1); Deno.exit(0);

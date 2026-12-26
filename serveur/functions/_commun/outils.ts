@@ -94,3 +94,24 @@ export async function enSaison(slug: string, eq: Record<string, any>) {
   try { rangeIS((await sorare(`query($s:String!){so5{so5Fixtures(sport:FOOTBALL,first:5,aasmStates:["opened","started"]){nodes{${EQ_IS}}}}}`, { s: slug })).so5.so5Fixtures.nodes, eq); }
   catch (e) { console.error("in-season illisible", String(e).slice(0, 200)); }
 }
+
+// Équipes Arcade et NBA : Sorare n'en montre plus la composition. La page envoie les cartes de l'équipe, on lit seulement les scores publics des joueurs.
+// d : date du match déjà connue ; sinon premier match à partir de « de ». b : score sans aucun bonus
+const POSTES = new Set(["Goalkeeper", "Defender", "Midfielder", "Forward"]);
+// deno-lint-ignore no-explicit-any
+export async function scores(sport: "foot" | "nba", E: any[]) {
+  const nb = sport === "nba", R: Record<string, unknown[]> = {}, L = E.slice(0, 8).flatMap((e: any) => (Array.isArray(e?.j) ? e.j : []).slice(0, 5).map((j: any, i: number) => ({ id: String(e.id).slice(0, 80), i, c: String(j?.c ?? "").slice(0, 160), o: String(j?.o ?? ""), d: Date.parse(j?.d) || 0, de: Number(e.de) || 0 })));
+  for (let k = 0; k < L.length; k += 5) {
+    const T = L.slice(k, k + 5), q = T.map((x, i) => `c${i}:anyCards(slugs:[${JSON.stringify(x.c)}]){anyPlayer{playerGameScores(last:6${!nb && POSTES.has(x.o) ? ",position:" + x.o : ""}){score anyGame{date statusTyped}} anyFutureGameStats(first:4){... on ${nb ? "PlayerGameStatsBasketball" : "PlayerGameStats"}{anyGame{date statusTyped}}}}}`).join(" ");
+    // deno-lint-ignore no-explicit-any
+    const d: any = await sorare(`{${q}}`, {});
+    T.forEach((x, i) => {
+      const p = d[`c${i}`]?.[0]?.anyPlayer, M = new Map<number, { d: string; e: string; b: number }>();
+      for (const g of p?.anyFutureGameStats ?? []) if (g?.anyGame?.date) M.set(Date.parse(g.anyGame.date), { d: g.anyGame.date, e: g.anyGame.statusTyped, b: 0 });
+      for (const g of p?.playerGameScores ?? []) if (g?.anyGame?.date) M.set(Date.parse(g.anyGame.date), { d: g.anyGame.date, e: g.anyGame.statusTyped, b: g.score ?? 0 });
+      const G = [...M].sort((a, b) => a[0] - b[0]), g = x.d ? M.get(x.d) ?? G.filter((y) => Math.abs(y[0] - x.d) < 36 * 36e5).sort((a, b) => Math.abs(a[0] - x.d) - Math.abs(b[0] - x.d))[0]?.[1] : G.find((y) => y[0] >= x.de)?.[1];
+      (R[x.id] ??= [])[x.i] = g ?? null;
+    });
+  }
+  return R;
+}
