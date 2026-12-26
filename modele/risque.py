@@ -31,11 +31,13 @@ def tasse(q):
 # ---- foot : appris sur les titularisations des grands championnats, chaque bloc de dates prévu par les autres
 PO = ("Goalkeeper", "Defender", "Midfielder", "Forward")
 def _foot(p, pdec, vol, pos): return pd.DataFrame(dict(p=np.asarray(p, float), pdec=np.asarray(pdec, float), vol=np.asarray(vol, float), **{"p" + q[:1]: (np.asarray(pos) == q) * 1. for q in PO}))
-def foot(A, AW, mecanique, predit, melange, blocs=5):
+def foot(A, AW, mecanique, predit, melange, blocs=5, final=None):
     "A, AW : lignes d'apprentissage des deux modèles ; renvoie une fonction (pred, pdec, slug, poste) -> quantiles"
     ix = lambda T: T.sort_values("date").set_index(["slug", "gid"], drop=False).rename_axis(["s_", "g_"]).pipe(lambda t: t[~t.index.duplicated()])
     A, AW = ix(A), ix(AW); c = A.date.quantile(np.linspace(0, 1, blocs + 1)[1:-1]).values; b, w = np.searchsorted(c, A.date.values), np.searchsorted(c, AW.date.values)
-    F = pd.concat([melange(mecanique(A[b != k], A[b == k]), predit(AW[w != k], AW[w == k])) for k in range(blocs)]); F = F[F.pred.notna()].sort_values("date", kind="stable"); r = F.score - F.pred
+    F = pd.concat([melange(mecanique(A[b != k], A[b == k]), predit(AW[w != k], AW[w == k])) for k in range(blocs)]); F = F[F.pred.notna()]
+    if final is not None: F = F.assign(pred=final(F))   # même correction que la projection publiée
+    F = F.sort_values("date", kind="stable"); r = F.score - F.pred
     z = r / np.sqrt(np.clip(np.polyval(np.polyfit(F.pred, r ** 2, 2), F.pred.clip(35, 75)), 30, None)); vol, fin = volatilite(F.slug.values, z.values)
     m = Risque(_foot(F.pred, F.pdec, vol, F.pos.values), F.pred.values, F.score.values, 0, 100, 150, 6, 250); m.n = len(F)
     f = lambda p, pdec, slug, pos: m.quantiles(_foot(p, pdec, [fin.get(s, 1.) for s in slug], pos), p); f.n = len(F); return f

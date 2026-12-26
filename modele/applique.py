@@ -9,7 +9,7 @@ warnings.filterwarnings("ignore")
 from . import bzzoiro
 from .modele import *
 from . import score as SC
-from . import titulaire as T, titu, risque
+from . import titulaire as T, titu, risque, troisieme
 from .historique import charger
 PL = GRANDS[0]
 
@@ -123,10 +123,20 @@ def main(chemin, rapide=False):
         return X
     X = net(pd.DataFrame(L).reset_index(drop=True)); XW = net(pd.DataFrame(LW)); XW = XW.set_index(XW.rang.astype(int)); XW["c_lf"], XW["c_la"], XW["c_dom"] = XW.lf - MOY, XW.la - MOY, XW.dom - .5
     P0 = mecanique(A, X, **CFG); PN = SC.predit(AW, XW, **SC.REG); P = SC.melange(P0, PN); e = []
-    P["pred"] = P.pred + .15 * (P.pred - 52).clip(lower=0)   # les tout meilleurs dépassent leur projection (mesuré sur 19 908 prévisions et 20 000 équipes de 2026)
+    # troisième modèle : corrige les deux premiers, sans jamais s'en éloigner de plus de quelques points ; en cas de panne on garde l'ancienne règle
+    vieux, fin3, avis = troisieme.final(P.pred), None, None
+    try:
+        t0 = time.time(); BZ = json.load(open(bzzoiro.CACHE)); F3 = "cache/troisieme.pkl"; av = None
+        TT = troisieme.brut(troisieme.table(W), troisieme.joueurs(BZ)); M3 = troisieme.Troisieme(TT)
+        if rapide and os.path.exists(F3): av = pickle.load(open(F3, "rb"))
+        if av is None or len(av) != len(TT[TT.pos != "Goalkeeper"]): av = troisieme.aveugle(TT); pickle.dump(av, open(F3, "wb"))
+        X3 = troisieme.brut(XW.assign(ev="futur"), troisieme.joueurs(BZ, demain)); k3 = M3(X3); avis = pd.DataFrame({"k": k3, "n": X3.q25_m}).reindex(P.index)
+        P["pred"] = troisieme.final(P.pred, avis.k, avis.n); e3 = pd.Series(P.pred.values - vieux, P.index); corr = e3.abs() > .005; assert np.nanmax(e3.abs()) < 6 and abs(e3[corr].mean()) < 1.5, "correction anormale : %.2f / %.2f" % (np.nanmax(e3.abs()), e3[corr].mean())
+        fin3 = lambda F: troisieme.final(F.pred, av.k.reindex(F.index), av.n.reindex(F.index)); print("  troisième modèle : appris sur", M3.n, "titularisations | prévisions corrigées", int(corr.sum()), "sur", len(P), "| écart moyen", round(float(e3[corr].abs().mean()), 2), "biais", round(float(e3[corr].mean()), 2), "max", round(float(e3.abs().max()), 2), "|", round(time.time() - t0), "s")
+    except Exception as x: P["pred"], fin3 = vieux, None; print("  troisième modèle indisponible, ancienne règle gardée :", repr(x)[:300])
     print("  score projeté : simulés", len(PN), "sur", len(P0), "| corrélation des deux modèles", round(np.corrcoef(P0.pred.loc[PN.index], PN.pred)[0, 1], 3), "| manquants", int(PN.pred.isna().sum()))
     try:   # dispersion : scores dépassés dans 95 % ... 5 % des cas ; en cas d'échec la page garde un écart moyen
-        t0 = time.time(); fr = risque.foot(A, AW, lambda a, b: mecanique(a, b, **CFG), lambda a, b: SC.predit(a, b, **SC.REG), SC.melange); ok = P.pred.notna(); PQ = dict(zip(P.index[ok], fr(P.pred[ok].values, P.pdec[ok].values, P.slug[ok].values, P.pos[ok].values)))
+        t0 = time.time(); fr = risque.foot(A, AW, lambda a, b: mecanique(a, b, **CFG), lambda a, b: SC.predit(a, b, **SC.REG), SC.melange, final=fin3); ok = P.pred.notna(); PQ = dict(zip(P.index[ok], fr(P.pred[ok].values, P.pdec[ok].values, P.slug[ok].values, P.pos[ok].values)))
         w = np.array(list(PQ.values())); print("  dispersion : apprise sur", fr.n, "titularisations | score à 20 % moins projection, de", np.quantile(w[:, 6] - P.pred[ok].values, (.05, .5, .95)).round(1), "|", round(time.time() - t0), "s")
     except Exception as x: PQ = {}; print("  dispersion indisponible :", repr(x)[:300])
     rg = {}
