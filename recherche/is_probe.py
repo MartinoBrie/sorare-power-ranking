@@ -12,14 +12,17 @@ def val(n,q):
     d=raw(q);print("RES",n,json.dumps(d.get("data"))[:700] if d.get("data") else "NON "+str([e["message"] for e in d.get("errors",[])])[:300],flush=True)
 U='{user(slug:"martinobrie"){%s}}'
 LI="nodes{__typename ... on TaskLineup{id aasmState score step{target}}}"
-for sp,r in(("FOOTBALL","common"),("NBA","common"),("FOOTBALL","limited")):val("liste %s %s"%(sp,r),U%("boardsLineups(sport:%s,mode:CAREER,rarity:%s,first:6){totalCount %s}"%(sp,r,LI)))
+for sp,r in(("FOOTBALL","common"),("NBA","common"),("FOOTBALL","limited")):val("liste %s %s"%(sp,r),U%("boardsLineups(sport:%s,mode:CAREER,rarity:%s,first:6){%s}"%(sp,r,LI)))
 for sp in("FOOTBALL","NBA"):
-    val("sans rareté "+sp,U%("boardsLineups(sport:%s,mode:CAREER,first:6){totalCount %s}"%(sp,LI)));val("board "+sp,U%("setBoard(sport:%s,mode:CAREER){__typename id steps{__typename id level target state}}"%sp))
+    val("sans rareté "+sp,U%("boardsLineups(sport:%s,mode:CAREER,first:6){%s}"%(sp,LI)));val("board "+sp,U%("setBoard(sport:%s,mode:CAREER){__typename id steps{__typename id level target state}}"%sp))
 val("args",U%"boardsLineups(zz:1){__typename}");val("mode",U%"boardsLineups(sport:FOOTBALL,mode:ZZZ,first:2){__typename}");val("args set",U%"setBoard(zz:1){__typename}");val("args boards",U%"boards(zz:1){__typename}")
 A=["","my","user","current","live","active","last","latest","open","ongoing","best","recent","upcoming","started","in progress","past","previous","all","submitted","published"];B=["lineup","lineups","task lineup","task lineups","attempt","attempts","appearances","task","tasks","so5 lineup","so5 lineups","card slots","composition","cards","entry","entries","participation","progress","run","completion","claim","board lineup","board lineups","step lineup","career lineup","squad lineup","solo lineup"]
 def cc(s):
     w=s.split();return w[0]+"".join(x.capitalize() for x in w[1:])
 N=sorted({cc((a+" "+b).strip()) for a in A for b in B}|{"engagedIn","lockedIn","lockedUntil","unavailableReason","usage","inUse","taskEligibility","lineupsPaginated","userLineups","highlightedLineup","featuredLineup","result","results","score","currentScore","cardsInLineups","engagement","boardsLineupsPaginated","boardsCurrentLineups","boardsLiveLineups","arcadeLineups","soloLineups","boardLineup","boardsLineup","boardsAppearances"})
+d=raw(U%" ".join("%s{__typename}"%x for x in N[:25]));print("RES brut",len(d.get("errors",[])),json.dumps(d.get("errors"))[:900])
+for r in("common","limited"):
+    for m in("CAREER","SQUAD"):val("boards %s %s"%(r,m),U%("boards(sport:FOOTBALL,mode:%s,rarities:[%s]){__typename id ... on CareerBoard{so5Competition{slug} steps{target state}}}"%(m,r)))
 def champs(nom,t):
     bon,vu=set(),{}
     for i in range(0,len(N),25):
@@ -32,9 +35,3 @@ def champs(nom,t):
             else:print("RES   ",nom,m[:200])
         if manque or not E:bon|=set(L)-manque
     print("RES",nom,"existent",sorted(bon),"| suggérés",vu,flush=True)
-champs("User",U%"%s");champs("SetBoard",U%"setBoard(sport:FOOTBALL,mode:CAREER){%s}");champs("Step",U%"setBoard(sport:FOOTBALL,mode:CAREER){steps{%s}}");champs("StepC",U%"setBoard(sport:FOOTBALL,mode:CAREER){steps{... on CareerStep{%s}}}")
-champs("BoardPro",U%"boards(sport:FOOTBALL,mode:CAREER,rarities:[limited]){... on CareerBoard{%s}}")
-champs("TaskLineup",U%"boardsLineups(sport:FOOTBALL,mode:CAREER,rarity:limited,first:1){nodes{... on TaskLineup{%s}}}")
-champs("App",U%"boardsLineups(sport:FOOTBALL,mode:CAREER,rarity:limited,first:1){nodes{... on TaskLineup{taskAppearances{%s}}}}")
-champs("Card",U%"cards(first:1,sport:FOOTBALL,rarities:[common]){nodes{%s}}");champs("Query","{%s}")
-champs("Fixture",'{so5{so5Fixture(slug:"football-26-29-dec-2026"){%s}}}')
