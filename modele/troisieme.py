@@ -6,7 +6,7 @@ Mesuré à l'aveugle sur 20 000 titularisations de 2026 : mieux à tous les post
 """
 import numpy as np, pandas as pd
 from scipy.stats import poisson
-from .modele import PO, GRANDS, EUROPE, ridge
+from .score import PO, GRANDS, EUROPE, ridge
 from .bzzoiro import CHAMPS, PLUS
 NUM = [c for c in PLUS if c not in ("rating", "market_value_eur")] + ["key_pass", "total_shots", "expected_goals", "expected_assists"]
 LV, PART, PLAFOND, ETIRE = np.array([35, 60, 70, 80, 90, 100.]), .6, 3., .25
