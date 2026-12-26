@@ -416,7 +416,7 @@ def main():
         qui = trouver(api, v, demander=not o.pseudos)
         if not qui or qui in [g["pseudo"] for g in galeries]:
             continue
-        print("Galerie de %s…" % qui)
+        print("Galerie %d…" % (len(galeries) + 1))
         cartes = pages(lambda c: api(CARTES, slug=qui, after=c, rarities=TOUTES)["user"]["cards"])
         print("  %d cartes" % len(cartes))
         galeries.append({"pseudo": qui, "cartes": cartes})
