@@ -13,20 +13,17 @@ def val(n,q):
 U='{user(slug:"martinobrie"){%s}}'
 
 
-import collections
-for sp,r in(("FOOTBALL","limited"),("NBA","common"),("FOOTBALL","common")):
-    n=0;c="null";K1=collections.Counter();ex=[]
-    for _ in range(140):
-        d=raw(U%('cards(first:50,after:%s,sport:%s,rarities:[%s]){pageInfo{hasNextPage endCursor} nodes{slug usedIn{__typename slug} openedSo5Lineups{id} liveSo5Lineup{id}}}'%(c,sp,r)))
-        if not d.get("data"):print("RES",d);break
-        q=d["data"]["user"]["cards"]
-        for x in q["nodes"]:
-            n+=1;u=x["usedIn"]
-            if u:K1[u["__typename"]]+=1;ex.append(u["slug"])
-            if x["openedSo5Lineups"]:K1["open"]+=1
-            if x["liveSo5Lineup"]:K1["live"]+=1
-        if not q["pageInfo"]["hasNextPage"]:break
-        c=json.dumps(q["pageInfo"]["endCursor"])
-    print("RES cartes",sp,r,n,dict(K1),collections.Counter(ex).most_common(12),flush=True)
-C='cards(first:%d,sport:%s,rarities:[common]){nodes{%s}}'
-for a in "title displayName label startDate endDate date game score cards captain url href rarity sport so5Leaderboard so5Fixture lineups status aasmState logoUrl pictureUrl kind user".split():val("usedIn "+a,U%(C%(1,"FOOTBALL","usedIn{%s}"%a)))
+
+P=raw(U%"boardsLineups(sport:FOOTBALL,mode:CAREER,rarity:limited,first:20){nodes{... on TaskLineup{aasmState cancelledAt step{target} score taskAppearances{captain position score brut:score(withBonus:false) card{slug power anyPlayer{slug}} game{date statusTyped}}}}}")["data"]["user"]["boardsLineups"]["nodes"]
+A=[(a,x["aasmState"]) for x in P for a in x["taskAppearances"] if a["game"]]
+sl=sorted({a["card"]["anyPlayer"]["slug"] for a,_ in A});cs=sorted({a["card"]["slug"] for a,_ in A})
+for f in ("anyGame{date statusTyped}","anyPlayerGameStats{anyGame{date statusTyped}}","scoreStatus","position","positionTyped","projectedScore"):
+    val("champ "+f,'{anyPlayers(slugs:%s){nodes{slug playerGameScores(last:3){score %s}}}}'%(json.dumps(sl[:1]),f))
+    val("champ2 "+f,'{players(slugs:%s){slug playerGameScores(last:3){score %s}}}'%(json.dumps(sl[:1]),f))
+val("anyCards",'{anyCards(slugs:%s){slug power anyPlayer{slug}}}'%json.dumps(cs[:2]))
+val("anyCards pgs",'{anyCards(slugs:%s){slug anyPlayer{slug playerGameScores(last:3){score scoreStatus}}}}'%json.dumps(cs[:1]))
+val("futur",'{anyCards(slugs:%s){slug anyPlayer{slug anyFutureGameStats(first:2){... on PlayerGameStats{anyGame{date statusTyped}}}}}}'%json.dumps(cs[:1]))
+for z in("nodes{score anyGame{date}}","nodes{score scoreStatus}"):val("all "+z,'{anyCards(slugs:%s){anyPlayer{allPlayerGameScores(first:2){%s}}}}'%(json.dumps(cs[:1]),z))
+n=raw(U%"cards(first:3,sport:NBA,rarities:[common]){nodes{slug}}")["data"]["user"]["cards"]["nodes"];ns=[x["slug"] for x in n]
+val("nba",'{anyCards(slugs:%s){power skinEdition{bonus} anyPlayer{playerGameScores(last:2){score scoreStatus anyGame{date statusTyped}} anyFutureGameStats(first:2){... on PlayerGameStatsBasketball{anyGame{date statusTyped}}}}}}'%json.dumps(ns[:1]))
+import collections;print("RES statuts",collections.Counter((a["game"]["statusTyped"],s) for a,s in A))
