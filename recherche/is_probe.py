@@ -12,14 +12,21 @@ def val(n,q):
     d=raw(q);print("RES",n,json.dumps(d.get("data"))[:700] if d.get("data") else "NON "+str([e["message"] for e in d.get("errors",[])])[:300],flush=True)
 U='{user(slug:"martinobrie"){%s}}'
 
+
+import collections
+for sp,r in(("FOOTBALL","limited"),("NBA","common"),("FOOTBALL","common")):
+    n=0;c="null";K1=collections.Counter();ex=[]
+    for _ in range(140):
+        d=raw(U%('cards(first:50,after:%s,sport:%s,rarities:[%s]){pageInfo{hasNextPage endCursor} nodes{slug usedIn{__typename slug} openedSo5Lineups{id} liveSo5Lineup{id}}}'%(c,sp,r)))
+        if not d.get("data"):print("RES",d);break
+        q=d["data"]["user"]["cards"]
+        for x in q["nodes"]:
+            n+=1;u=x["usedIn"]
+            if u:K1[u["__typename"]]+=1;ex.append(u["slug"])
+            if x["openedSo5Lineups"]:K1["open"]+=1
+            if x["liveSo5Lineup"]:K1["live"]+=1
+        if not q["pageInfo"]["hasNextPage"]:break
+        c=json.dumps(q["pageInfo"]["endCursor"])
+    print("RES cartes",sp,r,n,dict(K1),collections.Counter(ex).most_common(12),flush=True)
 C='cards(first:%d,sport:%s,rarities:[common]){nodes{%s}}'
-val("usedIn args",U%(C%(1,"FOOTBALL","usedIn(zz:1){__typename}")));val("usedIn t",U%(C%(50,"FOOTBALL","usedIn{__typename}")));val("usedIn zz",U%(C%(1,"FOOTBALL","usedIn{zz}")))
-for a in("taskLineup","lineup","id","slug","name","so5Lineup","task","board","step","type"):val("usedIn "+a,U%(C%(1,"FOOTBALL","usedIn{%s}"%a)))
-val("usedIn tl",U%(C%(50,"FOOTBALL","usedIn{... on TaskLineup{id aasmState}}")))
-for a in("liveSo5Lineup{id}","openedSo5Lineups{id}","eligibleBoards{__typename}"):val("carte "+a,U%(C%(3,"FOOTBALL",a)))
-val("args cards",U%"cards(zz:1){__typename}")
-b=raw(U%"setBoard(sport:FOOTBALL,mode:CAREER){id steps{id}}")["data"]["user"]["setBoard"]
-val("step",U%('step(id:"%s"){__typename id}'%b["steps"][-1]["id"]));val("board",U%('board(id:"%s"){__typename id}'%b["id"]))
-for a in("steps","lineups","zz","userLineups","taskLineups","boardsLineups","myLineups{id}"):val("step "+a,U%('step(id:"%s"){__typename ... on CareerStep{%s}}'%(b["steps"][-1]["id"],a)))
-for a in("so5Leaderboard","so5LeaderboardContenders"):pass
-for f in ("TaskLineup","CareerStep","CareerBoard","SquadStep","SquadBoard","SquadLineup","LineupInterface","SetLineup","CareerLineup"):val("type "+f,U%("boardsLineups(sport:FOOTBALL,mode:CAREER,rarity:limited,first:1){nodes{__typename ... on %s{__typename}}}"%f))
+for a in "title displayName label startDate endDate date game score cards captain url href rarity sport so5Leaderboard so5Fixture lineups status aasmState logoUrl pictureUrl kind user".split():val("usedIn "+a,U%(C%(1,"FOOTBALL","usedIn{%s}"%a)))
