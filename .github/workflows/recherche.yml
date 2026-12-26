@@ -8,18 +8,6 @@ concurrency:
   group: recherche
   cancel-in-progress: true
 jobs:
-  foot:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache/restore@v4
-        with:
-          path: banque
-          key: banqueV-x${{ github.run_id }}
-          restore-keys: banqueV-
-      - run: pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
-      - run: python3 -u recherche/verif5.py
   nba:
     runs-on: ubuntu-latest
     timeout-minutes: 10
