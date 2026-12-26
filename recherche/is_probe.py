@@ -11,20 +11,15 @@ def raw(q):
 def val(n,q):
     d=raw(q);print("RES",n,json.dumps(d.get("data"))[:700] if d.get("data") else "NON "+str([e["message"] for e in d.get("errors",[])])[:300],flush=True)
 U='{user(slug:"martinobrie"){%s}}'
-for sp in("FOOTBALL","NBA"):val("etats "+sp,U%("setBoard(sport:%s,mode:CAREER){steps{target state}}"%sp))
-I="Tasks::TaskLineup:0f800076-fe79-4700-b99a-021f448dd72d"
-for q in('node(id:"%s"){__typename id}','nodes(ids:["%s"]){__typename id}','taskLineup(id:"%s"){__typename id}','task(id:"%s"){__typename id}','lineup(id:"%s"){__typename id}','boardLineup(id:"%s"){__typename id}','tasks{taskLineup(id:"%s"){__typename id}}','so5{so5Lineup(id:"%s"){__typename id}}'):val(q[:24],"{%s}"%(q%I))
-val("rarete null",U%"boardsLineups(sport:FOOTBALL,mode:CAREER,rarity:null,first:20){nodes{... on TaskLineup{aasmState board{id __typename ... on CareerBoard{rarity}}}}}")
-for a in("boardId:\"x\"","aasmState:READY","states:[READY]","setBoard:true","season:\"x\"","set:true","cardSet:\"x\"","so5CompetitionSlug:\"x\"","custom:true","type:SET","rarities:[common]","boardSlug:\"x\"","taskId:\"x\"","live:true","finished:false","status:LIVE"):val("arg "+a,U%("boardsLineups(sport:FOOTBALL,mode:CAREER,first:2,%s){__typename}"%a))
-N="lineup lineups taskLineup taskLineups myLineup myLineups userLineup userLineups liveLineup liveLineups currentLineup currentLineups activeLineup bestLineup lastLineup latestLineup setLineup setLineups setBoardLineups setBoards boardLineup boardLineups careerLineups soloLineups squadLineups openLineups lineupsPaginated taskAppearance taskAppearances liveTaskAppearance currentTaskAppearance appearances openAppearances task tasks currentTask userTasks taskCompletion score currentScore bestScore progress lineupScore cards usedCards lockedCards engagedCards cardsInLineups unavailableCards currentStep myCurrentStep step claim claims rewards attempts entries board boards taskBoard setBoardLineup liveTaskLineup activeTaskLineup inLineup usedIn locked lockedUntil eligible availability unavailable unavailabilityReason usage engaged".split()
-T0=time.time()
-def champs(nom,t):
-    bon,vu=[],{}
-    for x in N:
-        d=raw(t%(x+"{__typename}"));m=" ".join(e["message"] for e in d.get("errors",[]))
-        if "doesn't exist on type" in m and "'%s'"%x in m.split("doesn't")[0]:
-            for z in re.findall(r"`(\w+)`",m):vu[z]=1
-        else:bon.append((x,m[:110] or "OK"))
-    print("RES",nom,bon,"| suggérés",sorted(vu),round(time.time()-T0),flush=True)
-champs("User",U%"%s");champs("StepC",U%"setBoard(sport:FOOTBALL,mode:CAREER){steps{... on CareerStep{%s}}}");champs("Board",U%"setBoard(sport:FOOTBALL,mode:CAREER){%s}")
-champs("Card",U%"cards(first:1,sport:FOOTBALL,rarities:[common]){nodes{%s}}");champs("Query","{%s}");champs("PlayerStat",U%"boardsLineups(sport:FOOTBALL,mode:CAREER,rarity:limited,first:1){nodes{... on TaskLineup{board{%s}}}}")
+
+C='cards(first:%d,sport:%s,rarities:[common]){nodes{%s}}'
+val("usedIn args",U%(C%(1,"FOOTBALL","usedIn(zz:1){__typename}")));val("usedIn t",U%(C%(50,"FOOTBALL","usedIn{__typename}")));val("usedIn zz",U%(C%(1,"FOOTBALL","usedIn{zz}")))
+for a in("taskLineup","lineup","id","slug","name","so5Lineup","task","board","step","type"):val("usedIn "+a,U%(C%(1,"FOOTBALL","usedIn{%s}"%a)))
+val("usedIn tl",U%(C%(50,"FOOTBALL","usedIn{... on TaskLineup{id aasmState}}")))
+for a in("liveSo5Lineup{id}","openedSo5Lineups{id}","eligibleBoards{__typename}"):val("carte "+a,U%(C%(3,"FOOTBALL",a)))
+val("args cards",U%"cards(zz:1){__typename}")
+b=raw(U%"setBoard(sport:FOOTBALL,mode:CAREER){id steps{id}}")["data"]["user"]["setBoard"]
+val("step",U%('step(id:"%s"){__typename id}'%b["steps"][-1]["id"]));val("board",U%('board(id:"%s"){__typename id}'%b["id"]))
+for a in("steps","lineups","zz","userLineups","taskLineups","boardsLineups","myLineups{id}"):val("step "+a,U%('step(id:"%s"){__typename ... on CareerStep{%s}}'%(b["steps"][-1]["id"],a)))
+for a in("so5Leaderboard","so5LeaderboardContenders"):pass
+for f in ("TaskLineup","CareerStep","CareerBoard","SquadStep","SquadBoard","SquadLineup","LineupInterface","SetLineup","CareerLineup"):val("type "+f,U%("boardsLineups(sport:FOOTBALL,mode:CAREER,rarity:limited,first:1){nodes{__typename ... on %s{__typename}}}"%f))
