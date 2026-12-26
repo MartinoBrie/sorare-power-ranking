@@ -25,3 +25,12 @@ jobs:
           path: banque
           key: banqueV-${{ github.run_id }}
       - run: python3 -u recherche/verif4.py
+  nba:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+      - run: SUPABASE_URL=https://x.supabase.co SUPABASE_SERVICE_ROLE_KEY=x deno run -A recherche/nba_eq.ts

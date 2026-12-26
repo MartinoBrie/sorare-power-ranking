@@ -1,7 +1,7 @@
 """Troisième modèle de score, joueurs de champ : toutes les statistiques détaillées du joueur, apprises sur une cible sans la chance.
 
 La cible remplace les buts et passes réels par ce que valaient les occasions (xG + xA). Trois familles sont moyennées : arbres, linéaire, forêt.
-Il corrige la prévision des deux autres modèles, dans une limite de 3 points, et seulement pour les joueurs dont on connaît assez de matchs.
+Il corrige la prévision des deux autres modèles, dans une limite de 3 points, et seulement pour les joueurs dont on connaît assez de matchs et projetés à plus de 41 points (en dessous, il n'apporte rien).
 Mesuré à l'aveugle sur 20 000 titularisations de 2026 : mieux à tous les postes et dans les quatre championnats.
 """
 import numpy as np, pandas as pd
@@ -74,7 +74,7 @@ def final(p, k=None, n=None):
     """p : mélange des deux premiers modèles ; k : troisième ; n : matchs connus du joueur. Sans k, l'ancienne règle s'applique telle quelle."""
     p = np.asarray(p, float); vieux = p + .15 * np.clip(p - 52, 0, None)   # les tout meilleurs dépassent leur projection
     if k is None: return vieux
-    n = np.nan_to_num(np.asarray(n, float)); d = PART * (np.asarray(k, float) - vieux) * n / (n + 3); x = p + PLAFOND * np.tanh(d / PLAFOND); return np.where(np.isfinite(d) & (n > 0), x + ETIRE * np.clip(x - 52, 0, None), vieux)
+    n = np.nan_to_num(np.asarray(n, float)); d = PART * (np.asarray(k, float) - vieux) * n / (n + 3) * np.clip((vieux - 41) / 4, 0, 1); x = p + PLAFOND * np.tanh(d / PLAFOND); return np.where(np.isfinite(d) & (n > 0), x + ETIRE * np.clip(x - 52, 0, None), vieux)
 
 
 def table(W): return W[(W.gid != "futur") & W.prim & (W.comp.isin(GRANDS) | W.comp.isin(EUROPE)) & (W.gameStarted == 1) & (W.date > "2025-08-01") & W.lf.notna()].drop_duplicates(["slug", "gid"])
