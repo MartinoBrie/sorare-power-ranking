@@ -19,7 +19,4 @@ jobs:
       GH_JETON: ${{ secrets.GH_JETON }}
     steps:
       - uses: actions/checkout@v4
-      - uses: denoland/setup-deno@v2
-      - run: deno run -A recherche/deploie.ts
-      - run: python3 -u serveur/installe.py | grep -v "cle publique"
       - run: python3 -u recherche/deploie2.py
