@@ -1,6 +1,6 @@
 import os,json,time,collections,urllib.request,urllib.error,sys,secrets;sys.path.insert(0,".")
 import supa
-S=supa.service();anon=supa.cles()[0]
+S=supa.service();C=supa.rest("reglages?cle=eq.code_invitation&select=valeur")[0]["valeur"];print("::add-mask::"+C);anon=supa.cles()[0]
 U=supa.gens();moi=[u["id"] for u in U if u["sorare_slug"]=="martinobrie"][0]
 A=supa.rest("alertes?select=type,titre,texte,cree_le,lu,pousse,proprio&order=id.desc&limit=200")
 print("RES total",len(A),"par type",dict(collections.Counter(a["type"] for a in A)))
@@ -11,7 +11,7 @@ V=supa.rest("veille?select=cle,maj");print("RES veille",[(v["cle"] if v["cle"]==
 print("RES appels",supa.gestion("database/query",{"query":"select status_code,count(*),max(created)::text from net._http_response group by 1"},"POST"))
 # compte d'essai : même lecture que la page, puis suppression
 m="essai-%s@example.com"%secrets.token_hex(5);p=secrets.token_urlsafe(18);H={"apikey":anon}
-u=supa.req(supa.BASE+"/auth/v1/admin/users",{"email":m,"password":p,"email_confirm":True},"POST",S)["id"]
+u=supa.req(supa.BASE+"/auth/v1/admin/users",{"email":m,"password":p,"email_confirm":True,"user_metadata":{"code":C,"pseudo":"essai"}},"POST",S)["id"]
 try:
     supa.rest("profils?id=eq."+u,{"statut":"actif"},"PATCH")
     supa.rest("alertes",{"proprio":u,"cle":"essai","type":"abs","titre":"Essai"},"POST")
