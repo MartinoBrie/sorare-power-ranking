@@ -1,18 +1,13 @@
-import os,json,time,urllib.parse,sys;sys.path.insert(0,".")
-from datetime import datetime,timedelta,timezone
+import sys,secrets;sys.path.insert(0,".")
 import supa
-supa.service();k=supa.rest("reglages?cle=eq.cle_veille&select=valeur")[0]["valeur"];print("::add-mask::"+k)
-u=supa.rest("profils?sorare_slug=eq.martinobrie&select=id,notifs")[0];print("RES reglages",u["notifs"])
-def ap():
-    D=supa.rest("appareils?proprio=eq."+u["id"]+"&select=endpoint,cree_le");print("RES appareils",[(urllib.parse.urlparse(d["endpoint"]).hostname,d["cree_le"][:16]) for d in D])
-ap()
-supa.rest("alertes",{"proprio":u["id"],"cle":"essai|%d"%time.time(),"type":"essai","titre":"Notification d’essai","texte":"Si tu lis ceci, les alertes arrivent bien sur ton téléphone.","lieu":""},"POST")
-print("RES envoi",supa.req(supa.BASE+"/functions/v1/veille",{},"POST",{"x-veille":k}));ap()
-time.sleep(25)
-for q in("select timestamp, event_message from function_logs where event_message like '%push%' or event_message like '%error%' order by timestamp desc limit 15","select timestamp, event_message from function_logs order by timestamp desc limit 8"):
-    try:
-        n=datetime.now(timezone.utc);f=lambda d:d.strftime("%Y-%m-%dT%H:%M:%SZ")
-        r=supa.gestion("analytics/endpoints/logs.all?"+urllib.parse.urlencode({"sql":q,"iso_timestamp_start":f(n-timedelta(hours=20)),"iso_timestamp_end":f(n)}))
-        for x in (r.get("result") or [])[:15]:print("RES log",datetime.fromtimestamp(x["timestamp"]/1e6,timezone.utc).strftime("%H:%M:%S"),x["event_message"][:220].replace("\n"," "))
-        if not r.get("result"):print("RES log vide",str(r)[:200])
-    except RuntimeError as e:print("RES log illisible",str(e)[:200])
+S=supa.service();C=supa.rest("reglages?cle=eq.code_invitation&select=valeur")[0]["valeur"];print("::add-mask::"+C);anon=supa.cles()[0]
+supa.gestion("database/query",{"query":open("serveur/base.sql").read()},"POST");print("RES base ok")
+m="essai-%s@example.com"%secrets.token_hex(5);p=secrets.token_urlsafe(18);H={"apikey":anon}
+u=supa.req(supa.BASE+"/auth/v1/admin/users",{"email":m,"password":p,"email_confirm":True,"user_metadata":{"code":C,"pseudo":"essai"}},"POST",S)["id"]
+try:
+    supa.rest("profils?id=eq."+u,{"statut":"actif"},"PATCH");n=lambda:len(supa.rest("alertes?select=id&vide=eq.false&proprio=neq."+u));a=n()
+    for k in("a","b"):supa.rest("alertes",{"proprio":u,"cle":k,"type":"abs","titre":k},"POST")
+    j=supa.req(supa.BASE+"/auth/v1/token?grant_type=password",{"email":m,"password":p},"POST",H)["access_token"];h={**H,"Authorization":"Bearer "+j};q=supa.BASE+"/rest/v1/alertes?vide=eq.false"
+    supa.req(q+"&proprio=eq."+u,{"vide":True,"lu":True},"PATCH",h);print("RES reste",len(supa.req(q+"&select=id",None,"GET",h)),"alertes des autres intactes",n()==a)
+    r=supa.rest("alertes?on_conflict=proprio,cle",{"proprio":u,"cle":"a","type":"abs","titre":"a"},"POST",Prefer="resolution=ignore-duplicates,return=representation");print("RES recréée",len(r or []))
+finally:supa.req(supa.BASE+"/auth/v1/admin/users/"+u,None,"DELETE",S);print("RES compte d'essai supprimé")
