@@ -14,6 +14,12 @@ jobs:
     env:
       SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SORARE_CLIENT_ID: ${{ secrets.SORARE_CLIENT_ID }}
+      SORARE_CLIENT_SECRET: ${{ secrets.SORARE_CLIENT_SECRET }}
+      GH_JETON: ${{ secrets.GH_JETON }}
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -u recherche/is_probe.py
+      - uses: denoland/setup-deno@v2
+      - run: deno run -A recherche/deploie.ts
+      - run: python3 -u serveur/installe.py | grep -v "cle publique"
+      - run: python3 -u recherche/deploie2.py
