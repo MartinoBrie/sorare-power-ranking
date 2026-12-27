@@ -34,7 +34,7 @@ export async function gzip(t: string) { return new Uint8Array(await new Response
 
 export async function galerie(id: string, slug: string, sport: "foot" | "nba") {
   const S = sport === "nba" ? "NBA" : "FOOTBALL";
-  const reg = await sorare(`{config{exchangeRate{rates}} cardSet{currentSet(sport:${S}){slug name endDate}}}`, {});
+  const reg = await sorare(`{config{exchangeRate{rates}} cardSet{currentSet(sport:${S}){slug name}}}`, {});
   const set = reg.cardSet.currentSet?.slug, taux = reg.config.exchangeRate.rates.eth ?? {}, L: unknown[] = [];
   let after: string | null = null, n = 0;
   do {
