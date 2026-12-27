@@ -37,7 +37,7 @@ TOUTES = ["common", "limited", "rare", "super_rare", "unique", "custom_series"] 
 REGLAGES = """
 query Reglages {
   config { exchangeRate { rates } }
-  cardSet { currentSet(sport: FOOTBALL) { slug name endDate } }
+  cardSet { currentSet(sport: FOOTBALL) { slug name } }
 }"""
 
 QUI = """

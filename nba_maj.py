@@ -59,7 +59,7 @@ def proj(f):
 
 
 def collecte(api, B):
-    actuel = api("{cardSet{currentSet(sport:NBA){slug name endDate}}}")["cardSet"]["currentSet"]; G = []
+    actuel = api("{cardSet{currentSet(sport:NBA){slug name}}}")["cardSet"]["currentSet"]; G = []
     for l in open("pseudos.txt"):
         l = l.split("#")[0].strip()
         if not l: continue
