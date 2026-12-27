@@ -25,6 +25,19 @@ print("RES statuts",collections.Counter(g["statusTyped"] for g in G))
 P=[g for g in G if abs((T(g)-now).total_seconds())<5*3600];print("RES proches",[(g["date"][11:16],g["statusTyped"]) for g in P])
 if P:
     g0=min(P,key=lambda g:abs((T(g)-now).total_seconds()));I=g0["id"]
-    for nm,typ in(("game","Game"),("anyGame","Game")):
-        for f in("homeFormation{startingLineup{slug} bench{slug}}","homeFormation{__typename}","homeLineup{__typename}","lineups{__typename}","lineupsStatus","formationsPublished","homeStats{__typename}","playerGameStats{__typename}","homePlayers{__typename}","so5Lineups{__typename}","footballFormation{__typename}","homeFormation{zz}","minute","periodType"):
-            val(nm+" "+f[:30],'{%s(id:"%s"){__typename date ... on %s{%s}}}'%(nm,I.split(":")[-1] if ":" in I else I,typ,f),420)
+    F="homeTeam{slug} awayTeam{slug} homeFormation{startingLineup{slug} bench{slug}} awayFormation{startingLineup{slug} bench{slug}}"
+    print("RES id",I[:12])
+    L=P[-5:]+[g for g in G if g["statusTyped"]=="scheduled"][:3]
+    for g in L:
+        d=raw('{anyGame(id:"%s"){date statusTyped ... on Game{%s}}}'%(g["id"],F));x=(d.get("data") or {}).get("anyGame")
+        if not x:print("RES NON",[e["message"] for e in d.get("errors",[])][:2]);continue
+        print("RES",x["date"][5:16],x["statusTyped"],x["homeTeam"]["slug"],[(x[k] and (len(x[k]["startingLineup"] or []),len(x[k]["bench"] or []))) for k in("homeFormation","awayFormation")],type((x["homeFormation"] or {}).get("startingLineup")).__name__,flush=True)
+    d=raw("{%s}"%" ".join('g%d:anyGame(id:"%s"){statusTyped ... on Game{%s}}'%(k,g["id"],F) for k,g in enumerate(L[:3])));print("RES groupé",[e["message"] for e in d.get("errors",[])][:1] or "ok")
+    sl=(raw('{anyGame(id:"%s"){... on Game{homeFormation{bench{slug}}}}}'%L[0]["id"])["data"]["anyGame"]["homeFormation"] or {}).get("bench") or [{"slug":"x"}]
+    val("joueur",'{players(slugs:["%s"]){slug activeInjuries{status kind active startDate expectedEndDate details} activeSuspensions{reason startDate endDate} anyFutureGameStats(first:2){... on PlayerGameStats{fieldStatus footballPlayingStatusOdds{starterOddsBasisPoints} anyGame{id date statusTyped}}}}}'%sl[0]["slug"])
+    val("futurs",'{players(slugs:["%s"]){activeClub{slug upcomingGames(first:2){id date}}}}'%sl[0]["slug"])
+sys.path.insert(0,"sp")
+import urllib.request as u
+def g(p,b=None):
+    r=u.Request("https://api.supabase.com/v1/projects/nlkydhrtfbqkpadvxpkq/"+p,json.dumps(b).encode() if b else None,{"Content-Type":"application/json","User-Agent":"gameweek","Authorization":"Bearer "+os.environ["SUPABASE_ACCESS_TOKEN"].strip()});return json.load(u.urlopen(r))
+print("RES ext",g("database/query",{"query":"select name,default_version,installed_version from pg_available_extensions where name in ('pg_cron','pg_net','supabase_vault')"}))

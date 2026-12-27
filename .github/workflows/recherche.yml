@@ -13,6 +13,7 @@ jobs:
     timeout-minutes: 10
     env:
       SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - run: python3 -u recherche/is_probe.py
