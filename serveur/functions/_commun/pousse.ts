@@ -12,7 +12,7 @@ export async function envoie(A: Appareil[], m: Message) {
     if (!serviceConnu(a.endpoint)) return;
     try {
       const d = webpush.generateRequestDetails({ endpoint: a.endpoint, keys: { p256dh: a.p256dh, auth: a.auth } }, JSON.stringify(m), { vapidDetails: { subject: SITE + "/sorare-power-ranking/", publicKey: env("VAPID_PUBLIQUE"), privateKey: env("VAPID_PRIVEE") }, TTL: 5400, urgency: "high" });
-      const r = await fetch(d.endpoint, { method: "POST", headers: d.headers as Record<string, string>, body: new Uint8Array(d.body as unknown as Uint8Array), signal: AbortSignal.timeout(15000) }); await r.body?.cancel();
+      const r = await fetch(d.endpoint, { method: "POST", headers: Object.fromEntries(Object.entries(d.headers).filter(([k]) => k !== "Content-Length").map(([k, v]) => [k, String(v)])), body: new Uint8Array(d.body as unknown as Uint8Array), signal: AbortSignal.timeout(15000) }); await r.body?.cancel();
       if (r.ok) ok++; else { console.error("push", r.status); if (r.status === 404 || r.status === 410) await sb.from("appareils").delete().eq("endpoint", a.endpoint); }
     } catch (e) { console.error("push", String(e).slice(0, 200)); }
   }));
