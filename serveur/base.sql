@@ -13,6 +13,8 @@ create table if not exists public.oauth_etats(etat text primary key, id uuid not
 create table if not exists public.alertes(id bigint generated always as identity primary key, proprio uuid not null references public.profils on delete cascade, cle text not null, type text not null, titre text not null, texte text not null default '', lieu text not null default '', cree_le timestamptz not null default now(), lu boolean not null default false, pousse timestamptz, unique(proprio,cle));
 create table if not exists public.appareils(endpoint text primary key, proprio uuid not null references public.profils on delete cascade, p256dh text not null, auth text not null, cree_le timestamptz not null default now());
 create table if not exists public.veille(cle text primary key, valeur jsonb not null, maj timestamptz not null default now());
+-- vide : effacée par la personne. La ligne reste dix jours, sinon la surveillance recréerait la même alerte
+alter table public.alertes add column if not exists vide boolean not null default false;
 alter table public.profils add column if not exists notifs jsonb not null default '{}';
 alter table public.alertes enable row level security; alter table public.appareils enable row level security; alter table public.veille enable row level security;
 insert into public.reglages values('cle_veille', gen_random_uuid()::text||gen_random_uuid()::text) on conflict do nothing;
@@ -48,7 +50,7 @@ drop policy if exists lu on public.alertes; create policy lu on public.alertes f
 
 revoke all on all tables in schema public from anon, authenticated;
 grant select on public.profils, public.fichiers to authenticated; grant select, insert, update on public.compos to authenticated;
-grant select on public.alertes to authenticated; grant update(lu) on public.alertes to authenticated;
+grant select on public.alertes to authenticated; grant update(lu,vide) on public.alertes to authenticated;
 grant all on all tables in schema public to service_role;
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function public.code_ok(text) to anon, authenticated; grant execute on function public.est_actif(), public.est_admin(), public.compte_trafic(int) to authenticated;
