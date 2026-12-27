@@ -9,6 +9,13 @@ create table if not exists public.fichiers(nom text primary key, proprio uuid re
 create table if not exists public.trafic(jour date primary key, n int not null default 0, octets bigint not null default 0);
 create table if not exists public.reglages(cle text primary key, valeur text not null);
 create table if not exists public.oauth_etats(etat text primary key, id uuid not null references public.profils on delete cascade, retour text not null, cree_le timestamptz not null default now());
+-- alertes : la cloche du site et les notifications des téléphones
+create table if not exists public.alertes(id bigint generated always as identity primary key, proprio uuid not null references public.profils on delete cascade, cle text not null, type text not null, titre text not null, texte text not null default '', lieu text not null default '', cree_le timestamptz not null default now(), lu boolean not null default false, pousse timestamptz, unique(proprio,cle));
+create table if not exists public.appareils(endpoint text primary key, proprio uuid not null references public.profils on delete cascade, p256dh text not null, auth text not null, cree_le timestamptz not null default now());
+create table if not exists public.veille(cle text primary key, valeur jsonb not null, maj timestamptz not null default now());
+alter table public.profils add column if not exists notifs jsonb not null default '{}';
+alter table public.alertes enable row level security; alter table public.appareils enable row level security; alter table public.veille enable row level security;
+insert into public.reglages values('cle_veille', gen_random_uuid()::text||gen_random_uuid()::text) on conflict do nothing;
 insert into public.reglages values('code_invitation', upper(substr(md5(gen_random_uuid()::text),1,8))) on conflict do nothing;
 alter table public.profils enable row level security; alter table public.compos enable row level security; alter table public.fichiers enable row level security;
 alter table public.trafic enable row level security; alter table public.reglages enable row level security; alter table public.oauth_etats enable row level security;
@@ -36,8 +43,12 @@ drop policy if exists lire on public.profils; create policy lire on public.profi
 drop policy if exists mes_compos on public.compos; create policy mes_compos on public.compos for all to authenticated using (id=(select auth.uid()) and (select public.est_actif())) with check (id=(select auth.uid()) and (select public.est_actif()));
 drop policy if exists lire on public.fichiers; create policy lire on public.fichiers for select to authenticated using ((select public.est_actif()) and (proprio is null or proprio=(select auth.uid())));
 
+drop policy if exists lire on public.alertes; create policy lire on public.alertes for select to authenticated using (proprio=(select auth.uid()) and (select public.est_actif()));
+drop policy if exists lu on public.alertes; create policy lu on public.alertes for update to authenticated using (proprio=(select auth.uid()) and (select public.est_actif())) with check (proprio=(select auth.uid()));
+
 revoke all on all tables in schema public from anon, authenticated;
 grant select on public.profils, public.fichiers to authenticated; grant select, insert, update on public.compos to authenticated;
+grant select on public.alertes to authenticated; grant update(lu) on public.alertes to authenticated;
 grant all on all tables in schema public to service_role;
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function public.code_ok(text) to anon, authenticated; grant execute on function public.est_actif(), public.est_admin(), public.compte_trafic(int) to authenticated;
@@ -46,3 +57,8 @@ grant execute on all functions in schema public to service_role;
 insert into storage.buckets(id,name,public) values('donnees','donnees',false) on conflict (id) do update set public=false;
 drop policy if exists donnees_lire on storage.objects;
 create policy donnees_lire on storage.objects for select to authenticated using (bucket_id='donnees' and (select public.est_actif()) and (name like 'commun/%' or name in ('galeries/'||(select auth.uid())::text||'-foot.gz','galeries/'||(select auth.uid())::text||'-nba.gz')));
+
+-- surveillance : la base appelle le programme « veille » toutes les cinq minutes
+create extension if not exists pg_cron; create extension if not exists pg_net;
+select cron.schedule('veille','*/5 * * * *', $$ select net.http_post(url:='https://nlkydhrtfbqkpadvxpkq.supabase.co/functions/v1/veille', headers:=jsonb_build_object('content-type','application/json','x-veille',(select valeur from public.reglages where cle='cle_veille')), body:='{}'::jsonb, timeout_milliseconds:=90000) $$);
+select cron.schedule('menage','20 6 * * *', $$ delete from cron.job_run_details where end_time < now()-interval '2 days'; delete from public.alertes where cree_le < now()-interval '10 days'; delete from public.veille where cle like 'compo:%' and maj < now()-interval '4 days' $$);

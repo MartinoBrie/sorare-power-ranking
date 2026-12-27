@@ -1,4 +1,5 @@
 import { CORS, DEPOT, enCours, env, galerie, Refus, rep, sb, scores, SITE } from "../_commun/outils.ts";
+import { CHOIX, envoie, serviceConnu } from "../_commun/pousse.ts";
 const DELAI = 60 * 60e3, MODES: Record<string, [string, string]> = { prix: ["maj.yml", "prix"], matchs: ["maj.yml", "matchs"], complet: ["maj.yml", "complet"], nba: ["nba.yml", "nba"] };
 const gh = (p: string, body?: unknown) => fetch(`https://api.github.com/repos/${DEPOT}/actions/${p}`, { method: body ? "POST" : "GET", headers: { Accept: "application/vnd.github+json", "User-Agent": "gameweek", Authorization: "Bearer " + env("GH_JETON") }, body: body ? JSON.stringify(body) : undefined });
 Deno.serve(async (req) => {
@@ -31,6 +32,20 @@ Deno.serve(async (req) => {
       const [r, suivi] = await Promise.all([enCours(moi.sorare_slug, sport), suivre ? scores(sport, a.suivi).catch((e) => { console.error("suivi illisible", String(e).slice(0, 200)); return null; }) : null]);
       return rep({ ...r, suivi });
     }
+    // cloche et notifications
+    if (action === "notifs") {
+      if (a.prefs && typeof a.prefs === "object") { moi.notifs = Object.fromEntries(CHOIX.filter((k) => typeof a.prefs[k] === "boolean").map((k) => [k, a.prefs[k]])); await sb.from("profils").update({ notifs: moi.notifs }).eq("id", moi.id); }
+      return rep({ cle: env("VAPID_PUBLIQUE"), prefs: moi.notifs ?? {} });
+    }
+    if (action === "abonne") {
+      const s = a.sub ?? {}, u = String(s.endpoint ?? ""), p = String(s.keys?.p256dh ?? ""), k = String(s.keys?.auth ?? "");
+      if (!serviceConnu(u) || u.length > 1000 || !/^[\w-]{80,100}$/.test(p) || !/^[\w-]{16,40}$/.test(k)) throw new Refus("Cet appareil ne peut pas recevoir de notifications.");
+      const { count } = await sb.from("appareils").select("endpoint", { count: "exact", head: true }).eq("proprio", moi.id); if ((count ?? 0) >= 8) await sb.from("appareils").delete().eq("proprio", moi.id);
+      const { error } = await sb.from("appareils").upsert({ endpoint: u, proprio: moi.id, p256dh: p, auth: k }); if (error) throw error;
+      const n = await envoie([{ endpoint: u, p256dh: p, auth: k }], { titre: "Notifications activées", texte: "Tu seras prévenu ici des absents et des changements de dernière minute.", lieu: "" });
+      if (!n) throw new Refus("L'appareil a été enregistré, mais la notification d'essai n'est pas partie. Réessaie."); return rep({ ok: true });
+    }
+    if (action === "desabonne") { await sb.from("appareils").delete().eq("proprio", moi.id).eq("endpoint", String(a.endpoint ?? "")); return rep({ ok: true }); }
     if (moi.role !== "admin") throw new Refus("Réservé à l'administrateur.", 403);
     if (action === "admin") {
       const [p, t, c, f, r1, r2] = await Promise.all([sb.from("profils").select().order("cree_le"), sb.from("trafic").select().gte("jour", new Date().toISOString().slice(0, 8) + "01"), sb.from("reglages").select().eq("cle", "code_invitation").single(), sb.from("fichiers").select().is("proprio", null), ...["maj.yml", "nba.yml"].map((w) => gh(`workflows/${w}/runs?per_page=6`).then((r) => r.ok ? r.json() : null).catch(() => null))]);
