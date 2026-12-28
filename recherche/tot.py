@@ -30,5 +30,5 @@ for m in MO:
     a,b=X[X.mois<m],X[X.mois==m]
     if len(b):p=titu.proba(titu.apprend(a,3),b);L.append(pd.Series(titu.equilibre(b,p),index=pd.MultiIndex.from_frame(b[["slug","gid"]])))
 L=pd.concat(L);E["ps"]=L[~L.index.duplicated()].reindex(E.index).values;E["chance"]=X.set_index(["slug","gid"]).chance.pipe(lambda s:s[~s.index.duplicated()]).reindex(E.index).values
-E["sem"]=E.date.dt.strftime("%G-%V");co=["slug","gid","date","eq","adv","comp","pos","mois","sem","gameStarted","minsPlayed","banc","score","dec","aa","pred","base2","pdec","ps","chance","lf","la","dom","f_n","f_part"]+["q%d"%i for i in range(9)];os.makedirs("banque",exist_ok=True);E[co].reset_index(drop=True).to_pickle("banque/tot.pkl")
+E["sem"]=E.date.dt.strftime("%G-%V");co=["slug","gid","date","eq","adv","comp","pos","mois","sem","gameStarted","minsPlayed","banc","score","dec","aa","pred","base2","pdec","ps","chance","lf","la","dom","f_n"]+["q%d"%i for i in range(9)];os.makedirs("banque",exist_ok=True);E[co].reset_index(drop=True).to_pickle("banque/tot.pkl")
 print("RES fini",len(E),"chance connue",round(E.ps.notna().mean(),3),round(time.time()-T0),"s")
