@@ -2,7 +2,7 @@
 import sys,time;sys.path.insert(0,"recherche")
 import pandas as pd,numpy as np
 from plib import *
-from multiprocessing import Pool
+import multiprocessing as mp;Pool=mp.get_context("fork").Pool
 PO=("Goalkeeper","Defender","Midfielder","Forward");E=pd.read_pickle("banque/tot.pkl");E=E[E.ps.notna()&(E.mois>="2026-02")].sort_values("date").reset_index(drop=True)
 E["k"]=[PO.index(q) for q in E.pos];E["e_"]=pd.factorize(pd.concat([E["eq"].astype(str)+E["sem"],E.adv.astype(str)+E["sem"]]))[0][:len(E)];E["a_"]=pd.factorize(pd.concat([E["eq"].astype(str)+E["sem"],E.adv.astype(str)+E["sem"]]))[0][len(E):]
 u=E[(E.ps>=.5)&(E.gameStarted!=1)&E.banc.astype(bool)];BA=[]
