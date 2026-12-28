@@ -15,30 +15,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
         with:
-          path: cache
-          key: modele2-x${{ github.run_id }}
-          restore-keys: modele2-
-      - run: mkdir src && cp cache/etat.pkl src/ && pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
-      - run: python3 -u recherche/tot.py
-      - uses: actions/cache/save@v4
-        with:
           path: banque
-          key: banqueT-${{ github.run_id }}
-      - run: python3 -u recherche/tot1.py
-  nba:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache/restore@v4
-        with:
-          path: cache
-          key: nba1-${{ github.run_id }}
-          restore-keys: |
-            nba1-
-      - run: pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
-      - run: python3 -u recherche/nban.py
-      - uses: actions/cache/save@v4
-        with:
-          path: banqueN
-          key: banqueN-${{ github.run_id }}
+          key: banqueT-x${{ github.run_id }}
+          restore-keys: banqueT-
+      - run: pip install -q numpy pandas scipy
+      - run: python3 -u recherche/tot2.py 40
