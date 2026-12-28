@@ -157,7 +157,7 @@ def main(chemin, rapide=False):
         if q["lg"] in GRANDS and ts: eff[q["s"]] = ts[0]
     u = d.dropna(subset=["bt"]).sort_values("date"); bt = {int(v): k for k, v in u.groupby("eq").bt.last().items() if k in eqs}; bp = {int(v): k for k, v in d.dropna(subset=["bp"]).drop_duplicates("slug").set_index("slug").bp.items()}
     compos = bzzoiro.prochains(bt, bp); ch = Chances(passe, code.to_dict(), fpl_direct(), J, compos); cle = lambda e, t: (e, str(t)[:10])
-    S = titu.previsions(d, site.get("clubs") or [], eff, ch, {x["eq"]: x["coach"] for x in compos if x["coach"]}); S = {(s_, e_, t[:10]): v for (s_, e_, t), v in S.items()}; CO = {cle(x["eq"], x["date"]): x for x in compos}; n = off = 0; arch = {}
+    S = titu.previsions(d, site.get("clubs") or [], eff, ch, {x["eq"]: x["coach"] for x in compos if x["coach"]}); S = {(s_, e_, t[:10]): v for (s_, e_, t), v in S.items()}; lv = [(q["s"], g["ts"], g["date"][:10], q["pos"], g["m"][q["pos"]]["e"]) for q in J if q["s"] in eff for g in q["games"] if g.get("ts") and q["pos"] in (g.get("m") or {})]; S0 = S; S, nl = titu.niveau(S, lv); print("  titularisations ajustées au niveau :", nl, "| écart moyen %.3f, max %.3f" % ((lambda z: (np.mean(z), np.max(z)))([abs(S[k] - S0[k]) for k in S0]) if S0 else (0, 0))); CO = {cle(x["eq"], x["date"]): x for x in compos}; n = off = 0; arch = {}
     for q in J:
         q["start"], q["src"] = None, None; q.pop("dispo", None)
         for g in q["games"]:   # le pourcentage officiel de Sorare reste prioritaire dès que l'API le donne (vide depuis le 14/09/2026)
