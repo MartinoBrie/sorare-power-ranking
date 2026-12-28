@@ -15,7 +15,7 @@ for a,b in(("2025-10-15","2025-12-15"),("2025-12-15","2026-02-15"),("2026-02-15"
     P=nba2.PB;f=lambda p,n,z,w=None,q=0:lgb.train({**P,**p,"seed":q},lgb.Dataset(Q[c],z,weight=w),n).predict(T[c]);r=y-b0.values
     k["g6"]=bt+np.mean([f({},250,r,None,q) for q in range(1,7)],0);k["lent"]=bt+np.mean([f({"learning_rate":.01,"feature_fraction":.15},500,r,None,q) for q in range(1,5)],0)
     age=(kt.d.max()-kt.d.values)/365.;k["recent"]=bt+np.mean([f({},250,r,.5**(age/.6),q) for q in range(1,5)],0);k["huber"]=bt+np.mean([f({"objective":"huber","alpha":12.},250,r,None,q) for q in range(1,3)],0)
-    m=Q[c].median();Qa,Ta=Q[c].fillna(m).values,T[c].fillna(m).values;k["foret"]=bt+ExtraTreesRegressor(400,min_samples_leaf=30,max_features=.25,n_jobs=4,random_state=0).fit(Qa,r).predict(Ta)
+    m=Q[c].median();Qa,Ta=Q[c].fillna(m).fillna(0).values,T[c].fillna(m).fillna(0).values;k["foret"]=bt+ExtraTreesRegressor(400,min_samples_leaf=30,max_features=.25,n_jobs=4,random_state=0).fit(Qa,r).predict(Ta)
     s_=StandardScaler().fit(Qa);z=lambda q:np.clip(s_.transform(q),-4,4);k["lin"]=Ridge(800).fit(z(Qa),y).predict(z(Ta));k["linr"]=bt+Ridge(3000).fit(z(Qa),r).predict(z(Ta))
     k["nn"]=np.mean([MLPRegressor(hidden_layer_sizes=(48,24),alpha=5.,learning_rate_init=7e-4,batch_size=256,max_iter=10,random_state=q).fit(z(Qa),(y-18)/12).predict(z(Ta)) for q in range(4)],0)*12+18
     k["per"]=a;O.append(k);print("RES bloc",a,len(k),"appris",len(Q),round(time.time()-t0),"s",flush=True)

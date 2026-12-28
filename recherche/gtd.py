@@ -3,7 +3,7 @@ import sys,time,io,re,collections,pickle,datetime as D,urllib.request;sys.path.i
 import numpy as np,pandas as pd,pypdf
 from modele import blesses,nba2
 import glob
-AN=range(2026,2028);P=pd.concat([pd.read_parquet("cache/pub/box_%d.parquet"%y) for y in AN],ignore_index=True);P=P[P.athlete_id.notna()&P.season_type.isin([2,3])].copy();P["m"]=pd.to_numeric(P.minutes,errors="coerce").fillna(0);P["j"]=pd.to_datetime(P.game_date).dt.strftime("%Y-%m-%d");noms=dict(zip(P.athlete_id.astype(int),P.athlete_display_name));J=sorted(P.j.unique());J=[x for x in J if x>="2026-10-20"]+[x for x in J if "2025-12-20"<=x<"2026-04-10"][::2]
+AN=range(2026,2028);nba2.telecharge("cache/pub",AN);P=pd.concat([pd.read_parquet("cache/pub/box_%d.parquet"%y) for y in AN],ignore_index=True);P=P[P.athlete_id.notna()&P.season_type.isin([2,3])].copy();P["m"]=pd.to_numeric(P.minutes,errors="coerce").fillna(0);P["j"]=pd.to_datetime(P.game_date).dt.strftime("%Y-%m-%d");noms=dict(zip(P.athlete_id.astype(int),P.athlete_display_name));J=sorted(P.j.unique());J=[x for x in J if x>="2026-10-20"]+[x for x in J if "2025-12-20"<=x<"2026-04-10"][::2]
 def lit(j,h):
     d=D.datetime.fromisoformat(j)
     for f in("%Y-%m-%d_"+h+"_30PM","%Y-%m-%d_"+h+"PM","%Y-%m-%d_"+h+"_15PM"):
