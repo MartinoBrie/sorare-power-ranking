@@ -8,21 +8,15 @@ concurrency:
   group: recherche
   cancel-in-progress: true
 jobs:
-  nba:
+  foot:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
         with:
-          path: cache
-          key: nba1-x${{ github.run_id }}
-          restore-keys: nba1-
-      - uses: actions/cache/restore@v4
-        with:
-          path: banqueN
-          key: banqueN-x${{ github.run_id }}
-          restore-keys: banqueN-
-      - run: pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow pypdf
-      - run: python3 -u recherche/gtd.py || echo "RES gtd en panne"
-      - run: python3 -u recherche/nbav.py
+          path: banque
+          key: banqueT-x${{ github.run_id }}
+          restore-keys: banqueT-
+      - run: pip install -q numpy pandas scipy pyarrow
+      - run: python3 -u recherche/tot4.py
