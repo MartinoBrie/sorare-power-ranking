@@ -3,7 +3,7 @@ import sys,time;sys.path.insert(0,"recherche")
 import pandas as pd,numpy as np
 from plib import *
 COR=float(sys.argv[2]) if len(sys.argv)>2 else 0.
-import multiprocessing as mp;Pool=mp.get_context("fork").Pool
+import multiprocessing as mp,time;Pool=mp.get_context("fork").Pool
 PO=("Goalkeeper","Defender","Midfielder","Forward");E=pd.read_pickle("banque/tot.pkl");E=E[E.ps.notna()&(E.mois>="2026-02")].sort_values("date").reset_index(drop=True)
 E["dif"]=E.pred-E.groupby(["gid","eq","pos"]).pred.transform("mean");l_=np.clip(E.ps,.004,.996);E["ps"]=1/(1+np.exp(-(np.log(l_/(1-l_))+COR*E.dif.clip(-15,15))))
 E["k"]=[PO.index(q) for q in E.pos];E["e_"]=pd.factorize(pd.concat([E["eq"].astype(str)+E["sem"],E.adv.astype(str)+E["sem"]]))[0][:len(E)];E["a_"]=pd.factorize(pd.concat([E["eq"].astype(str)+E["sem"],E.adv.astype(str)+E["sem"]]))[0][len(E):]
