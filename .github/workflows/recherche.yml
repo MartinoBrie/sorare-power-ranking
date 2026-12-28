@@ -19,4 +19,4 @@ jobs:
           key: banqueT-x${{ github.run_id }}
           restore-keys: banqueT-
       - run: pip install -q numpy pandas scipy pyarrow
-      - run: python3 -u recherche/tot2.py 40
+      - run: python3 -u recherche/tot2.py 60
