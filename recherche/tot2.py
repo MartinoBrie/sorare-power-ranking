@@ -2,8 +2,10 @@
 import sys,time;sys.path.insert(0,"recherche")
 import pandas as pd,numpy as np
 from plib import *
+COR=float(sys.argv[2]) if len(sys.argv)>2 else 0.
 import multiprocessing as mp;Pool=mp.get_context("fork").Pool
 PO=("Goalkeeper","Defender","Midfielder","Forward");E=pd.read_pickle("banque/tot.pkl");E=E[E.ps.notna()&(E.mois>="2026-02")].sort_values("date").reset_index(drop=True)
+E["dif"]=E.pred-E.groupby(["gid","eq","pos"]).pred.transform("mean");l_=np.clip(E.ps,.004,.996);E["ps"]=1/(1+np.exp(-(np.log(l_/(1-l_))+COR*E.dif.clip(-15,15))))
 E["k"]=[PO.index(q) for q in E.pos];E["e_"]=pd.factorize(pd.concat([E["eq"].astype(str)+E["sem"],E.adv.astype(str)+E["sem"]]))[0][:len(E)];E["a_"]=pd.factorize(pd.concat([E["eq"].astype(str)+E["sem"],E.adv.astype(str)+E["sem"]]))[0][len(E):]
 u=E[(E.ps>=.5)&(E.gameStarted!=1)&E.banc.astype(bool)];BA=[]
 for q in range(4):
@@ -18,11 +20,11 @@ def une(a):
         d=E.loc[I];ps=d.ps.values.clip(.01,.985);v=d.pred.values;q=QS[I];sd=(q[:,6]-q[:,2])/1.683;st=(d.gameStarted==1).values;sc=np.where(d.minsPlayed>0,d.score,0.).astype(float)
         def fait(w,av):
             z=lambda a:a[w];return Gal(z(d.k.values),z(np.arange(len(I))),z(d.e_.values),z(d.a_.values),z(inn),z(inn*0),q[w],bo[w],int(mode=="arcade"),ps=ps[w] if av else None,banc=BA)
-        for mini in(.6,.3):
+        for mini in(.6,.4):
             w=np.where(ps>=mini)[0]
             if min(np.bincount(d.k.values[w],minlength=4))<2:continue
             sr=fait(w,False);vr=fait(w,True);D1=departs(d.k.values[w],v[w],sd[w],bo[w],w,inn[w],mode=="arcade");D2=departs(d.k.values[w],v[w]*ps[w]+(1-ps[w])*18,sd[w],bo[w],w,inn[w],mode=="arcade")
-            if D1 is None:continue
+            if D1 is None or D2 is None:continue
             dep=(D1[0]+D2[0],D1[1]+D2[1])
             for T in((260,300,360,400,440,480) if mode=="arcade" else(320,360,400,430,450)):
                 o=lambda L,k:(sum(sc[w[i]]*(bo[w[i]]+.5*(j==k)) for j,i in enumerate(L)),sum(st[w[i]] for i in L))
@@ -34,13 +36,13 @@ def bil(B,nom):
     print("RES",nom,"n",len(B),"| SITE affiché %.1f vrai calculé %.1f RÉEL %.1f (débutent %.2f) | RISQUE calculé %.1f affiché %.1f RÉEL %.1f (débutent %.2f) | gain réel %+.2f ± %.2f | variante 2 pts réel %.1f"%(*[100*B[c].mean() for c in("pa","va")],100*B.ya.mean(),B.na.mean(),100*B.pb.mean(),100*B.sb.mean(),100*B.yb.mean(),B.nb.mean(),100*m,100*1.96*e,100*B.yc.mean()),flush=True)
 if __name__=="__main__":
     t0=time.time()
-    for UN in(1,0):
+    for UN in(0,1):
         for mode in("arcade","pro"):
             NG=int(sys.argv[1]) if len(sys.argv)>1 else 40
             with Pool(4) as p:B=pd.DataFrame([x for r in p.imap_unordered(une,[(s,mode) for s in SEM]) for x in r],columns=["s","mode","mini","T","pa","va","ta","na","pb","sb","tb","nb","pc","sc_","tc","nc"])
             for c in "abc":B["y"+c]=(B["t"+c]>=B["T"])*1.
             B["d"]=B.yb-B.ya;print("RES =====",mode,"joueurs dans le groupe" if UN else "tous les joueurs","semaines",B.s.nunique(),round(time.time()-t0),"s")
-            for mi in(.6,.3):
+            for mi in(.6,.4):
                 b=B[B.mini==mi]
                 for T,t in b.groupby("T"):bil(t,f"mini {mi} palier {T}")
                 bil(b,f"mini {mi} TOTAL")

@@ -22,3 +22,10 @@ for c in("ps","n_tous","n_groupe"):
 # par mois
 print("RES par mois, gain de perte (groupe)",{m:round(ll(t.ps,t.st)-ll(t.n_groupe,t.st),4) for m,t in O[O.gr].groupby("mois")})
 u=E[(E.ps>=.5)&(E.st==0)&E.gr];u=u.assign(en=u.minsPlayed>0,h=u.pred>=54);print("RES remplaçants",u.groupby(["pos","h"]).agg(n=("en","size"),entre=("en","mean")).round(3).reset_index().values.tolist());v=u[u.en];print("RES score des entrants",v.groupby(["pos","h"]).score.agg(["mean","std","size"]).round(1).reset_index().values.tolist())
+iv=lambda x:1/(1+np.exp(-x))
+for c in(.04,.06,.08,.1):
+    for cl in(8,15):
+        p=pd.Series(iv(lo(E.ps.values)+c*np.clip(E.dif,-cl,cl).values),E.index);R=[]
+        for nom,f in(("tous",E.ps>0),("groupe",E.gr),("55+",E.pred>=55),("55+ groupe",E.gr&(E.pred>=55)),("annoncé 60+",E.ps>=.6)):
+            g=E[f].groupby("mois").apply(lambda t:ll(t.ps,t.st)-ll(p[t.index],t.st));R.append(f"{nom} {ll(E.ps[f],E.st[f])-ll(p[f],E.st[f]):+.4f} mois gagnés {(g>0).sum()}/{len(g)}")
+        print("RES correction",c,"borne",cl,"|"," | ".join(R))
