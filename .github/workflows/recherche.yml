@@ -8,15 +8,20 @@ concurrency:
   group: recherche
   cancel-in-progress: true
 jobs:
-  nba:
+  foot:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-      SORARE_CLIENT_ID: ${{ secrets.SORARE_CLIENT_ID }}
-      SORARE_CLIENT_SECRET: ${{ secrets.SORARE_CLIENT_SECRET }}
-      GH_JETON: ${{ secrets.GH_JETON }}
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -u recherche/deploie2.py
+      - uses: actions/cache/restore@v4
+        with:
+          path: cache
+          key: modele2-x${{ github.run_id }}
+          restore-keys: modele2-
+      - run: mkdir src && cp cache/etat.pkl src/ && pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
+      - run: python3 -u recherche/tot.py
+      - uses: actions/cache/save@v4
+        with:
+          path: banque
+          key: banqueT-${{ github.run_id }}
+      - run: python3 -u recherche/tot1.py
