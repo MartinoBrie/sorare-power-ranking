@@ -99,7 +99,7 @@ CLUBS = """
 query Clubs($slug: String!, $after: String) {
   football { competition(slug: $slug) {
     slug displayName
-    clubs(first: 50, after: $after) { pageInfo { hasNextPage endCursor } nodes { slug } }
+    teams(first: 50, after: $after) { pageInfo { hasNextPage endCursor } nodes { slug } }
   } }
 }"""
 
@@ -428,7 +428,7 @@ def main():
     cibles, calendriers = set(), []
     for lg in [x.strip() for x in o.scouting.split(",") if x.strip() not in ("", "aucun")]:
         try:
-            clubs = pages(lambda c: api(CLUBS, slug=lg, after=c)["football"]["competition"]["clubs"])
+            clubs = pages(lambda c: api(CLUBS, slug=lg, after=c)["football"]["competition"]["teams"])
         except ErreurAPI as e:
             print("  %s ignoré (%s). Liste des noms : ajoute --ligues à la commande." % (lg, e))
             continue
