@@ -29,7 +29,7 @@ Deno.serve(async (req) => {
     if (action === "equipes") {
       if (!moi.sorare_slug) throw new Refus("Relie d'abord ton compte Sorare.");
       const sport = a.sport === "nba" ? "nba" : "foot", suivre = Array.isArray(a.suivi) && a.suivi.length;
-      const [r, suivi] = await Promise.all([enCours(moi.sorare_slug, sport), suivre ? scores(sport, a.suivi).catch((e) => { console.error("suivi illisible", String(e).slice(0, 200)); return null; }) : null]);
+      const [r, suivi] = await Promise.all([enCours(moi.sorare_slug, sport, a.connues ? 9000 : 40000), suivre ? scores(sport, a.suivi).catch((e) => { console.error("suivi illisible", String(e).slice(0, 200)); return null; }) : null]);
       return rep({ ...r, suivi });
     }
     // cloche et notifications

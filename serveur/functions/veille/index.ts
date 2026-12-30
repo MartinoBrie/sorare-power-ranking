@@ -28,7 +28,7 @@ async function passe() {
   const etat = new Map((V ?? []).map((v) => [v.cle, v])), E = new Map<string, Equipe[]>();
   await Promise.all((U ?? []).map(async (u) => {
     const v = etat.get("eq:" + u.id); let pro = (v?.valeur ?? []) as Equipe[];
-    if (!v || t - Date.parse(v.maj) > 28 * MIN) try { pro = equipesPro((await enCours(u.sorare_slug, "foot")).eq); await sb.from("veille").upsert({ cle: "eq:" + u.id, valeur: pro, maj: new Date(t).toISOString() }); } catch (e) { console.error("équipes illisibles", String(e).slice(0, 150)); }
+    if (!v || t - Date.parse(v.maj) > 28 * MIN) try { const lu = await enCours(u.sorare_slug, "foot"); if (lu.lent) throw "Sorare trop lent"; pro = equipesPro(lu.eq); await sb.from("veille").upsert({ cle: "eq:" + u.id, valeur: pro, maj: new Date(t).toISOString() }); } catch (e) { console.error("équipes illisibles", String(e).slice(0, 150)); }
     E.set(u.id, [...pro, ...equipesSite((K ?? []).find((k) => k.id === u.id)?.donnees?.teams, u.sorare_slug, t)]);
   }));
   const L = [...E.values()].flat(), P = await joueurs([...new Set(L.flatMap((e) => e.L.map((x) => x.c)))]);
