@@ -8,9 +8,9 @@ export const rep = (d: unknown, status = 200) => new Response(JSON.stringify(d),
 export class Refus extends Error { constructor(m: string, public code = 400) { super(m); } }
 export const dort = (n: number) => new Promise((f) => setTimeout(f, n));
 
-export async function sorare(q: string, variables: Record<string, unknown>, jeton?: string) {
-  for (let essai = 0; essai < 5; essai++) {
-    const r = await fetch("https://api.sorare.com/graphql", { method: "POST", headers: { "content-type": "application/json", ...(jeton ? { Authorization: "Bearer " + jeton } : { APIKEY: env("SORARE_API_KEY") }) }, body: JSON.stringify({ query: q, variables }) });
+export async function sorare(q: string, variables: Record<string, unknown>, jeton?: string, limite = 0, essais = 5) {
+  for (let essai = 0; essai < essais; essai++) {
+    const r = await fetch("https://api.sorare.com/graphql", { method: "POST", headers: { "content-type": "application/json", ...(jeton ? { Authorization: "Bearer " + jeton } : { APIKEY: env("SORARE_API_KEY") }) }, body: JSON.stringify({ query: q, variables }), ...(limite ? { signal: AbortSignal.timeout(limite) } : {}) });
     if (r.status === 429 || r.status >= 500) { await r.body?.cancel(); await dort(Math.min(20000, 1000 * Math.max(+(r.headers.get("retry-after") ?? 0), 2 * (essai + 1)))); continue; }
     const d = await r.json().catch(() => null);
     if (!r.ok || !d?.data) { console.error("sorare", r.status, JSON.stringify(d?.errors ?? null).slice(0, 300)); throw new Refus("Sorare a refusé la demande. Réessaie dans quelques minutes.", 502); }
@@ -53,9 +53,12 @@ export async function galerie(id: string, slug: string, sport: "foot" | "nba") {
 const LIGUES: Record<string, string> = { "seasonal-england": "premier-league-gb-eng", "seasonal-france": "ligue-1-fr", "seasonal-spain": "laliga-es", "seasonal-germany": "bundesliga-de" };
 const PAS = "steps{level target state}", EQ = "nodes{... on TaskLineup{id aasmState cancelledAt score step{target} board{... on CareerBoard{so5Competition{slug}}} taskAppearances{captain position score brut:score(withBonus:false) card{slug} game{date statusTyped}}}}";
 // deno-lint-ignore no-explicit-any
-export async function enCours(slug: string, sport: "foot" | "nba"): Promise<any> {
+// Les équipes Streaks sont lues à part : Sorare met parfois plus de 30 secondes à les donner. « lent » : pas eu de réponse dans le temps prévu
+export async function enCours(slug: string, sport: "foot" | "nba", limite = 28000): Promise<any> {
   const S = sport === "nba" ? "NBA" : "FOOTBALL", pro = sport === "foot";
-  const u = (await sorare(`query($s:String!){user(slug:$s){setBoard(sport:${S},mode:CAREER){${PAS}} c:boardsLineups(sport:${S},mode:CAREER,rarity:common,first:20){${EQ}}${pro ? ` boards(sport:${S},mode:CAREER,rarities:[limited]){... on CareerBoard{so5Competition{slug} ${PAS}}} l:boardsLineups(sport:${S},mode:CAREER,rarity:limited,first:20){${EQ}}` : ""}}}`, { s: slug })).user;
+  const saison: Record<string, unknown> = {}, [r0, l0] = await Promise.all([sorare(`query($s:String!){user(slug:$s){setBoard(sport:${S},mode:CAREER){${PAS}} c:boardsLineups(sport:${S},mode:CAREER,rarity:common,first:20){${EQ}}${pro ? ` boards(sport:${S},mode:CAREER,rarities:[limited]){... on CareerBoard{so5Competition{slug} ${PAS}}}` : ""}}}`, { s: slug }),
+    pro ? sorare(`query($s:String!){user(slug:$s){l:boardsLineups(sport:FOOTBALL,mode:CAREER,rarity:limited,first:20){${EQ}}}}`, { s: slug }, undefined, limite, 1).catch((e) => { console.error("streaks illisibles", String(e).slice(0, 120)); return null; }) : null, pro ? enSaison(slug, saison) : null]);
+  const lent = pro && !l0?.user?.l, u = r0.user && { ...r0.user, l: l0?.user?.l };
   if (!u) throw new Refus("Sorare ne trouve pas ton compte.");
   // deno-lint-ignore no-explicit-any
   const pas = (b: any) => (b?.steps ?? []).map((x: any) => [x.target, x.state]), eq: Record<string, any> = {}, an: any[] = [], ann: any[] = [];
@@ -71,9 +74,9 @@ export async function enCours(slug: string, sport: "foot" | "nba"): Promise<any>
     const l = LIGUES[x.board?.so5Competition?.slug], j = J(x); if (l && j.some((y: any) => y.d && y.e !== "played")) ann.push({ id: x.id, m: "pro", l, T: x.step?.target ?? null, s: x.score ?? 0, x: x.cancelledAt ?? new Date().toISOString(), j });
     for (const a of x.taskAppearances ?? []) if (a.card?.slug && a.game?.date && a.game.statusTyped !== "played") an.push({ c: a.card.slug, d: a.game.date, e: a.game.statusTyped });
   }
-  if (pro) await enSaison(slug, eq);
+  Object.assign(eq, saison);
   // deno-lint-ignore no-explicit-any
-  return { set: pas(u.setBoard), pro: Object.fromEntries((u.boards ?? []).flatMap((b: any) => LIGUES[b?.so5Competition?.slug] ? [[LIGUES[b.so5Competition.slug], pas(b)]] : [])), eq: Object.values(eq), an, ann, le: Date.now() };
+  return { set: pas(u.setBoard), pro: Object.fromEntries((u.boards ?? []).flatMap((b: any) => LIGUES[b?.so5Competition?.slug] ? [[LIGUES[b.so5Competition.slug], pas(b)]] : [])), eq: Object.values(eq), an, ann, le: Date.now(), ...(lent ? { lent } : {}) };
 }
 
 // Équipes In-Season (classements par gameweek) : ouvertes ou en cours. Une lecture ratée n'empêche pas de rendre les Streaks
@@ -100,7 +103,7 @@ export async function enSaison(slug: string, eq: Record<string, any>) {
 const POSTES = new Set(["Goalkeeper", "Defender", "Midfielder", "Forward"]);
 // deno-lint-ignore no-explicit-any
 export async function scores(sport: "foot" | "nba", E: any[]) {
-  const nb = sport === "nba", R: Record<string, unknown[]> = {}, L = E.slice(0, 8).flatMap((e: any) => (Array.isArray(e?.j) ? e.j : []).slice(0, 5).map((j: any, i: number) => ({ id: String(e.id).slice(0, 80), i, c: String(j?.c ?? "").slice(0, 160), o: String(j?.o ?? ""), d: Date.parse(j?.d) || 0, de: Number(e.de) || 0 })));
+  const nb = sport === "nba", R: Record<string, unknown[]> = {}, L = E.slice(0, 16).flatMap((e: any) => (Array.isArray(e?.j) ? e.j : []).slice(0, 5).map((j: any, i: number) => ({ id: String(e.id).slice(0, 80), i, c: String(j?.c ?? "").slice(0, 160), o: String(j?.o ?? ""), d: Date.parse(j?.d) || 0, de: Number(e.de) || 0 })));
   // une demande par poste : Sorare note différemment un même joueur selon le poste de la carte
   await Promise.all([...new Set(L.map((x) => nb || !POSTES.has(x.o) ? "" : x.o))].map(async (o) => {
     const T = L.filter((x) => (nb || !POSTES.has(x.o) ? "" : x.o) === o);
