@@ -11,21 +11,16 @@ B="$s:String!"
 def q(sel,n=20,r="limited"):return "query($s:String!){user(slug:$s){l:boardsLineups(sport:FOOTBALL,mode:CAREER,rarity:%s,first:%d){nodes{... on TaskLineup{%s}}}}}"%(r,n,sel)
 A="captain position score card{slug} game{date statusTyped}"
 
-N=[]
+
 for k in range(4):
-    c,j,tt=raw(q("id aasmState "+"taskAppearances{position score brut:score(withBonus:false) card{slug} game{date statusTyped}}",8),s="martinobrie");print("RES lecture",k,c,tt)
-    if c==200 and not j.get("errors"):N=[x for x in j["data"]["user"]["l"]["nodes"] if x["aasmState"]=="READY"];break
-ids=[x["id"] for x in N];print("RES type id",re.sub(r"[0-9a-f]{6,}","*",ids[0]) if ids else None)
-if ids:
-    for n,qq in(("node",'{node(id:"%s"){__typename}}'%ids[0]),("nodes",'{nodes(ids:["%s"]){__typename}}'%ids[0]),("taskLineup",'{taskLineup(id:"%s"){id}}'%ids[0]),("nodeT",'{node(id:"TaskLineup:%s"){__typename}}'%ids[0]),("cards.lineups",'{anyCard(slug:"%s"){taskLineups{id}}}'%N[0]["taskAppearances"][0]["card"]["slug"])):
-        c,j,tt=raw(qq);print("RES",n,c,tt,str(j)[:260])
-P=collections.defaultdict(list)
-for x in N:
-    for a in x["taskAppearances"]:P[a["position"]].append((a["card"]["slug"],a))
-for o,L in P.items():
-    c,j,tt=raw("query($c:[String!]!){anyCards(slugs:$c){slug anyPlayer{playerGameScores(last:6,position:%s){score anyGame{date statusTyped}} anyFutureGameStats(first:4){... on PlayerGameStats{anyGame{date statusTyped}}}}}}"%o,c=[s for s,_ in L])
-    if c!=200 or j.get("errors"):print("RES scores",o,c,tt,str(j)[:300]);continue
-    V={x["slug"]:x["anyPlayer"] for x in j["data"]["anyCards"]};ok=0;et=collections.Counter()
-    for s,a in L:
-        g=next((g for g in V[s]["playerGameScores"] if g and g["anyGame"]["date"]==a["game"]["date"]),None);et[(a["game"]["statusTyped"],g and g["anyGame"]["statusTyped"])]+=1;ok+=abs((g["score"] if g else 0 or 0)-(a["brut"] or 0))<.05
-    print("RES scores",o,tt,"s","identiques",ok,"/",len(L),dict(et))
+    c,j,tt=raw(q("aasmState score taskAppearances{captain score brut:score(withBonus:false) card{power inSeasonEligible}}",8),s="martinobrie");print("RES",c,tt)
+    if c==200 and not j.get("errors"):break
+n=ok=0
+for x in j["data"]["user"]["l"]["nodes"]:
+    if x["aasmState"]!="READY":continue
+    S=0
+    for a in x["taskAppearances"]:
+        b=a["brut"] or 0;v=b*(float(a["card"]["power"])+(.5 if a["captain"] else 0));S+=v
+        if b>0:n+=1;ok+=abs(v-a["score"])<.06
+    print("RES total ecart",round(abs(S-(x["score"] or 0)),2))
+print("RES formule exacte",ok,"/",n)
