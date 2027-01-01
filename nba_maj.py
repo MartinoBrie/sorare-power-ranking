@@ -77,7 +77,14 @@ def moteur2(B):
     T, P, tard = nba2.fusion(B, H, noms); M, X, K = nba2.rejoue(H); R = pickle.load(open(MOD2, "rb")) if os.path.exists(MOD2) else None
     if len(T) < 30 or len(H) < 5000: raise ValueError("base publique incomplète : %d équipes, %d matchs" % (len(T), len(H)))
     if not R or "RQ" not in R or time.time() - R["t"] > 72000: R = nba2.apprend(X, K, nba2.projections(B, P, tard)); R["t"] = time.time(); pickle.dump(R, open(MOD2, "wb"))
-    print("  nouveau moteur : %d matchs dont %d pas encore publics, %d joueurs recollés, appris sur %s lignes, %d s" % (len(H), sum(r["src"] == "so" for r in H), len(P), R["n"], time.time() - t0)); return dict(M=M, T=T, P=P, R=R)
+    print("  nouveau moteur : %d matchs dont %d pas encore publics, %d joueurs recollés, appris sur %s lignes, %d s" % (len(H), sum(r["src"] == "so" for r in H), len(P), R["n"], time.time() - t0)); Y = None
+    try: Y = style_nba.Style([r for r in H if r["sa"] >= an[-3]], style_nba.raquettes("cache/pub", an[-3:]), set(T.values())); print("  styles : raquettes", len(Y.rg[0]), "trois points", len(Y.rg[1]), "équipes classées")
+    except Exception as e: print("  styles indisponibles :", repr(e)[:200])
+    return dict(M=M, T=T, P=P, R=R, Y=Y)
+def style(N2, s, p, t, o, abs_):
+    "indication de la fiche : style de l'adversaire quand il est marqué et qu'il concerne ce joueur"
+    if not N2 or not N2["Y"] or o not in N2["T"]: return []
+    return N2["Y"].dit(N2["P"].get(s, s), p, N2["T"][o], abs_)
 
 
 def calcule(B, J, G, actuel, api):
@@ -149,11 +156,14 @@ def calcule(B, J, G, actuel, api):
             print("  nouveau modèle : %d prévisions, écart moyen avec l'ancien %.2f, gros désaccords %d" % (len(K2), float(np.abs(v2 - np.array([anc[q[k]] for k in zip(K2.g, K2.j)])).mean()), nb))
         except Exception as e: print("  nouveau modèle en échec, ancien utilisé :", repr(e)[:300])
     nom = lambda s: by[s]["displayName"] if s in by else s
+    try:
+        sty = [[] if k.deh else style(N2, k.p, nba2.POSO.get((by[k.p].get("cardPositions") or [None])[0], 1), k.t, k.o, [(N2["P"].get(s, s), nom(s)) for n, s in extra.get((k.g, k.o), [])] if N2 else []) for k in KK.itertuples()]; print("  indications de style :", dict(collections.Counter(x[0] for l in sty for x in l)), "sur", len(sty))
+    except Exception as e: sty = [[] for _ in KK.itertuples()]; print("  indications de style indisponibles :", repr(e)[:200])
     for i, k in enumerate(KK.itertuples()):
         if k.deh: e, m, c = 0., 0., [0.] * 7
         else:
             e, m = float(v[i]), float(mi[i]); r = [XX["r_" + s].iloc[i] * m for s in ST]; b = sum(x * W[s] for x, s in zip(r, ST)); f = max(.5, min(1.6, e / b)) if b > 1 else 1; c = [round(x * f, 1) for x in r]
-        jeux[k.p].append(dict(id=k.g, date=k.d.strftime("%Y-%m-%dT%H:%M:%SZ"), opp=(club.get(k.o) or {}).get("shortName") or k.o, os=k.o, home=bool(XX.dom.iloc[i]), e=round(e, 1), mi=round(m, 1), mh=round(float(XX.m10.iloc[i]), 1), so=round(k.so, 1), c=c, ab=[nom(s) for n, s in extra[(k.g, k.t)] if s != k.p][:4], **({"q": QN[i]} if i in QN and not k.deh else {}), **({"out": 1} if k.deh else {"inc": 1} if (k.g, k.p) in INC else {"pb": 1} if (k.g, k.p) in PRO else {})))
+        jeux[k.p].append(dict(id=k.g, date=k.d.strftime("%Y-%m-%dT%H:%M:%SZ"), opp=(club.get(k.o) or {}).get("shortName") or k.o, os=k.o, home=bool(XX.dom.iloc[i]), e=round(e, 1), mi=round(m, 1), mh=round(float(XX.m10.iloc[i]), 1), so=round(k.so, 1), c=c, ab=[nom(s) for n, s in extra[(k.g, k.t)] if s != k.p][:4], **({"q": QN[i]} if i in QN and not k.deh else {}), **({"sty": sty[i]} if sty[i] else {}), **({"out": 1} if k.deh else {"inc": 1} if (k.g, k.p) in INC else {"pb": 1} if (k.g, k.p) in PRO else {})))
     P = []
     for j in J:
         c = j.get("activeClub") or {}; b = (j["activeInjuries"] or [None])[0]; gm = sorted(jeux.get(j["slug"], []), key=lambda g: g["date"])
@@ -202,7 +212,7 @@ def choix(mode):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] != ["choix"]: from modele import nba2  # a besoin de numpy, absent pendant le choix
+    if sys.argv[1:2] != ["choix"]: from modele import nba2, style_nba  # a besoin de numpy, absent pendant le choix
     if sys.argv[1:2] == ["choix"]: choix((sys.argv[2:] or [""])[0])
     else:
         api = S.Api(os.environ["SORARE_API_KEY"].strip()); os.makedirs("cache", exist_ok=True)
