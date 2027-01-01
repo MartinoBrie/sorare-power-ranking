@@ -23,7 +23,10 @@ def equi(X,p0,p,lam,gard=True,champ=True):
     for _,ix in X.reset_index(drop=True).groupby(["gid","eq"]).indices.items():
         for gk,but in((True,1.),(False,10.)):
             u=ix[(po[ix]=="Goalkeeper")==gk]
-            if not len(u) or p0[u].sum()<.55*but:continue        # effectif incomplet : jugé avant de retirer les absents
+            if not len(u) or p0[u].sum()<.55*but:continue
+            if not gk:
+                but=float(X.st.values[u].sum())-.01*out[u].sum()
+                if but<6:continue
             v=u[~out[u]]
             if not len(v) or len(v)<=but:
                 if len(v) and gk and out[u].any() and len(v)==1:q[v]=np.maximum(q[v],.9)
@@ -43,11 +46,11 @@ for m in[m for m in sorted(X.mois.unique()) if m>="2026-01"]:
     if len(b)<300:continue
     b=b.copy();p0=titu.proba(titu.apprend(a,3),b);p=np.where(b.out,np.minimum(p0,.01),p0)
     ap=a[~a.out];co=titu.COL;titu.COL=co+PLUS;p1=titu.proba(titu.apprend(ap,3),b);titu.COL=co;p1=np.where(b.out,.01,p1)
-    b["site"]=np.where(b.out,.01,titu.equilibre(b,p));b["brut"]=p
-    for l in(0.,.4,.7,1.):b["reg%d"%(l*10)]=equi(b,p0,p,l)
-    for l in(0.,.4):b["app%d"%(l*10)]=equi(b,p0,p1,l)
-    b["appx"]=p1;R.append(b);print("RES mois",m,len(b),round(time.time()-T0),"s",flush=True)
-E=pd.concat(R).reset_index(drop=True);E=E[~E.out];C=["site","reg0","reg4","reg7","reg10","appx","app0","app4"]
+    b["site"]=np.where(b.out,.01,titu.equilibre(b,p));b["brut"]=p;gk=(b.pos=="Goalkeeper").values;z=equi(b,p,p,0.);b["site"]=np.where(gk,b.site,z)
+    for l in(0.,.25,.5):b["reg%d"%(l*100)]=equi(b,p0,p,l)
+    for l in(0.,):b["app%d"%(l*100)]=equi(b,p0,p1,l)
+    b["appx"]=p1;b["mel"]=(b.reg0+b.app0)/2;R.append(b);print("RES mois",m,len(b),round(time.time()-T0),"s",flush=True)
+E=pd.concat(R).reset_index(drop=True);E=E[~E.out];C=["site","brut","reg0","reg25","reg50","appx","app0","mel"]
 br=lambda t,c:float(((t[c]-t.st)**2).mean())
 def dit(n,t):
     print("RES",n,len(t),"| débute",round(float(t.st.mean()),3),"| annoncé",{c:round(float(t[c].mean()),3) for c in C},"| erreur",{c:round(br(t,c)*1000,1) for c in C})
