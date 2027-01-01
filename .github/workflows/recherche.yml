@@ -19,4 +19,4 @@ jobs:
           key: modele2-x${{ github.run_id }}
           restore-keys: modele2-
       - run: mkdir src && cp cache/etat.pkl src/ && pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
-      - run: python3 -u recherche/rempl.py
+      - run: python3 -u recherche/rempl2.py
