@@ -8,23 +8,17 @@ concurrency:
   group: recherche
   cancel-in-progress: true
 jobs:
-  cinq:
+  essai:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 40
+    env:
+      SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
     steps:
       - uses: actions/checkout@v4
-      - run: pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
       - uses: actions/cache/restore@v4
         with:
-          path: banqueN
-          key: piste-53121759140
-      - uses: actions/cache/restore@v4
-        with:
-          path: banqueN/pistes_tout.pkl
-          key: ptout-53121759140
-      - run: python3 -u recherche/cinq1.py
-      - run: python3 -u recherche/cinq2.py
-      - uses: actions/cache/save@v4
-        with:
-          path: banqueN/cinq_base.pkl
-          key: cinqb-${{ github.run_id }}
+          path: cache
+          key: nba1-x${{ github.run_id }}
+          restore-keys: nba1-
+      - run: pip install -q numpy pandas scikit-learn pypdf pyarrow lightgbm && mv cache prod/cache && echo martinobrie > prod/pseudos.txt
+      - run: cd prod && python3 -u essai.py
