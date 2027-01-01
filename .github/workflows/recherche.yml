@@ -8,17 +8,87 @@ concurrency:
   group: recherche
   cancel-in-progress: true
 jobs:
-  sonde:
+  prep:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    env:
-      SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-      SORARE_CLIENT_ID: ${{ secrets.SORARE_CLIENT_ID }}
-      SORARE_CLIENT_SECRET: ${{ secrets.SORARE_CLIENT_SECRET }}
-      GH_JETON: ${{ secrets.GH_JETON }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - uses: denoland/setup-deno@v2
-      - run: SUPABASE_URL=https://x.supabase.co SUPABASE_SERVICE_ROLE_KEY=x deno run -A recherche/essai_lent.ts
-      - run: python3 -u serveur/installe.py | grep -v "cle publique"
+      - uses: actions/cache/restore@v4
+        with:
+          path: cache
+          key: nba1-x${{ github.run_id }}
+          restore-keys: nba1-
+      - run: pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
+      - run: python3 -u recherche/styl0.py
+      - uses: actions/cache/save@v4
+        with:
+          path: banqueN
+          key: styl-${{ github.run_id }}
+  base:
+    needs: [prep]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
+      - uses: actions/cache/restore@v4
+        with:
+          path: banqueN
+          key: styl-${{ github.run_id }}
+      - run: python3 -u recherche/styl1.py base
+      - uses: actions/cache/save@v4
+        with:
+          path: banqueN/styl_base.pkl
+          key: stylbase-${{ github.run_id }}
+  vrai:
+    needs: [prep]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
+      - uses: actions/cache/restore@v4
+        with:
+          path: banqueN
+          key: styl-${{ github.run_id }}
+      - run: python3 -u recherche/styl1.py vrai
+      - uses: actions/cache/save@v4
+        with:
+          path: banqueN/styl_vrai.pkl
+          key: stylvrai-${{ github.run_id }}
+  faux:
+    needs: [prep]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
+      - uses: actions/cache/restore@v4
+        with:
+          path: banqueN
+          key: styl-${{ github.run_id }}
+      - run: python3 -u recherche/styl1.py faux
+      - uses: actions/cache/save@v4
+        with:
+          path: banqueN/styl_faux.pkl
+          key: stylfaux-${{ github.run_id }}
+  bilan:
+    needs: [base, vrai, faux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
+      - uses: actions/cache/restore@v4
+        with:
+          path: banqueN/styl_base.pkl
+          key: stylbase-${{ github.run_id }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: banqueN/styl_vrai.pkl
+          key: stylvrai-${{ github.run_id }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: banqueN/styl_faux.pkl
+          key: stylfaux-${{ github.run_id }}
+      - run: python3 -u recherche/styl2.py
