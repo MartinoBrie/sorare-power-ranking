@@ -23,3 +23,8 @@ jobs:
           path: banqueN/pistes_tout.pkl
           key: ptout-53121759140
       - run: python3 -u recherche/cinq1.py
+      - run: python3 -u recherche/cinq2.py
+      - uses: actions/cache/save@v4
+        with:
+          path: banqueN/cinq_base.pkl
+          key: cinqb-${{ github.run_id }}
