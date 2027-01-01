@@ -24,5 +24,4 @@ jobs:
         with:
           path: banqueN/pistes_tout.pkl
           key: ptout-53121759140
-      - run: python3 -u recherche/piste3.py
       - run: python3 -u recherche/is_probe.py
