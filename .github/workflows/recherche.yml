@@ -8,87 +8,22 @@ concurrency:
   group: recherche
   cancel-in-progress: true
 jobs:
-  prep:
+  ancien:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache/restore@v4
-        with:
-          path: cache
-          key: nba1-x${{ github.run_id }}
-          restore-keys: nba1-
-      - run: pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
-      - run: python3 -u recherche/styl0.py
-      - uses: actions/cache/save@v4
-        with:
-          path: banqueN
-          key: styl-${{ github.run_id }}
-  base:
-    needs: [prep]
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v4
       - run: pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
       - uses: actions/cache/restore@v4
         with:
           path: banqueN
-          key: styl-${{ github.run_id }}
-      - run: python3 -u recherche/styl1.py base
-      - uses: actions/cache/save@v4
-        with:
-          path: banqueN/styl_base.pkl
-          key: stylbase-${{ github.run_id }}
-  vrai:
-    needs: [prep]
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v4
-      - run: pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
-      - uses: actions/cache/restore@v4
-        with:
-          path: banqueN
-          key: styl-${{ github.run_id }}
-      - run: python3 -u recherche/styl1.py vrai
-      - uses: actions/cache/save@v4
-        with:
-          path: banqueN/styl_vrai.pkl
-          key: stylvrai-${{ github.run_id }}
-  faux:
-    needs: [prep]
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v4
-      - run: pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
-      - uses: actions/cache/restore@v4
-        with:
-          path: banqueN
-          key: styl-${{ github.run_id }}
-      - run: python3 -u recherche/styl1.py faux
-      - uses: actions/cache/save@v4
-        with:
-          path: banqueN/styl_faux.pkl
-          key: stylfaux-${{ github.run_id }}
-  bilan:
-    needs: [base, vrai, faux]
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v4
-      - run: pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
+          key: styl-53118690588
       - uses: actions/cache/restore@v4
         with:
           path: banqueN/styl_base.pkl
-          key: stylbase-${{ github.run_id }}
+          key: stylbase-53118690588
       - uses: actions/cache/restore@v4
         with:
           path: banqueN/styl_vrai.pkl
-          key: stylvrai-${{ github.run_id }}
-      - uses: actions/cache/restore@v4
-        with:
-          path: banqueN/styl_faux.pkl
-          key: stylfaux-${{ github.run_id }}
-      - run: python3 -u recherche/styl2.py
+          key: stylvrai-53118690588
+      - run: python3 -u recherche/styl3.py
