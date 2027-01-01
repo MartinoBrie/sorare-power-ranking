@@ -8,15 +8,18 @@ concurrency:
   group: recherche
   cancel-in-progress: true
 jobs:
-  foot:
+  cinq:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - run: pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
       - uses: actions/cache/restore@v4
         with:
-          path: cache
-          key: modele2-x${{ github.run_id }}
-          restore-keys: modele2-
-      - run: mkdir src && cp cache/etat.pkl src/ && pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
-      - run: python3 -u recherche/rempl2.py
+          path: banqueN
+          key: piste-53121759140
+      - uses: actions/cache/restore@v4
+        with:
+          path: banqueN/pistes_tout.pkl
+          key: ptout-53121759140
+      - run: python3 -u recherche/cinq1.py
