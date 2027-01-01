@@ -7,6 +7,7 @@ import json, os, sys, time
 from datetime import datetime
 import supa
 BASE = "cache/nba_reference.json"; ts = lambda x: datetime.fromisoformat(x.replace("Z", "+00:00")).timestamp()
+DEBUT = 2.5   # points gagnés par un remplaçant qui débute
 HAUSSE, PART, MINI, POIDS = 5, 1.25, 20, 14   # points gagnés, hausse relative, projection finale, moyenne L10 d'un absent qui compte
 
 
@@ -37,20 +38,32 @@ def hausses(P, B, t):
     return R
 
 
+def debuts(P, t):
+    "remplaçants qui débutent, cinq confirmé : {joueur: (match, avant, après, None, étoiles)}"
+    R = {}
+    for p in P:
+        for g in p["games"]:
+            a = (g.get("av") or [None])[0]
+            if g.get("st") == 1 and a is not None and t < ts(g["date"]) < t + 6 * 3600 and g["e"] >= MINI and g["e"] - a >= DEBUT: R[p["s"]] = (g, a, g["e"], None, p)
+    return R
+
+
 def lignes(R, cartes, qui, maxi=3):
     "au plus trois joueurs par personne, parmi ses propres cartes"
     v = lambda x: ("%.0f" % x); L = []
     for s, (g, a, e, q, p) in sorted(R.items(), key=lambda x: x[1][1] - x[1][2]):
         if s in cartes and len(L) < maxi:
-            et = p.get("et"); L.append({"proprio": qui, "cle": "hausse|%s|%s|%d" % (s, g["id"], e // 8), "type": "hausse", "titre": "%s passe à %s points projetés" % (p["n"], v(e)), "lieu": "nba|compos",
-                "texte": "%s avant.%s Absent%s : %s." % (v(a), " %s étoile%s." % (("%g" % et).replace(".", ","), "s" if et >= 2 else "") if et else "", "s" if len(q) > 1 else "", ", ".join(q[:3]))})
+            et = p.get("et"); eto = " %s étoile%s." % (("%g" % et).replace(".", ","), "s" if et >= 2 else "") if et else ""
+            if q is None: L.append({"proprio": qui, "cle": "debut|%s|%s" % (s, g["id"]), "type": "hausse", "titre": "%s débute ce soir" % p["n"], "lieu": "nba|compos", "texte": "%s points projetés, %s avant l’annonce du cinq.%s" % (v(e), v(a), eto)}); continue
+            L.append({"proprio": qui, "cle": "hausse|%s|%s|%d" % (s, g["id"], e // 8), "type": "hausse", "titre": "%s passe à %s points projetés" % (p["n"], v(e)), "lieu": "nba|compos",
+                "texte": "%s avant.%s Absent%s : %s." % (v(a), eto, "s" if len(q) > 1 else "", ", ".join(q[:3]))})
     return L
 
 
 def main(f="sortie/nba.json"):
     d = json.load(open(f)); t = time.time(); B = json.load(open(BASE)) if os.path.exists(BASE) else {}; R = hausses(d["players"], B, t); json.dump(B, open(BASE, "w"), separators=(",", ":"))
     supa.rest("veille?on_conflict=cle", {"cle": "nba", "valeur": fiche(d["players"], t), "maj": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}, "POST", Prefer="resolution=merge-duplicates")
-    G = {g["pseudo"]: {c["p"] for c in g["cards"]} for g in d["galeries"]}; L = [x for u in supa.gens() for x in lignes(R, G.get(u["sorare_slug"], ()), u["id"])]
+    G = {g["pseudo"]: {c["p"] for c in g["cards"]} for g in d["galeries"]}; L = [x for u in supa.gens() for S_ in (R, debuts(d["players"], t)) for x in lignes(S_, G.get(u["sorare_slug"], ()), u["id"])]
     if L: supa.rest("alertes?on_conflict=proprio,cle", L, "POST", Prefer="resolution=ignore-duplicates")
     print("  alertes NBA : %d matchs suivis, %d joueurs en forte hausse, %d alertes" % (len(B), len(R), len(L)))
 

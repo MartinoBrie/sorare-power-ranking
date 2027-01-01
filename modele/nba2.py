@@ -245,12 +245,13 @@ def rejoue(R):
             L=r["L"][t];lj={x[0]:x for x in L};dis=r.get("dis",{}).get(t) or [(x[0],x[1]) for x in L];ds=[j for j,_ in dis];vu=set(ds)
             ab=[j for j in dict.fromkeys(r["ab"][t]+M.effectif(t,d)) if j in M.J and j not in vu and M.J[j].eq in(t,None)]
             f,ctx=M.avant(d,sa,t,o,t==h,ds,ab,typ);C[t]=(L,ctx)
+            cn=sum(bool(x[4]) for x in L)
             for j,y in zip(ds,f):
                 if y is None:continue
-                z=lj.get(j);m=z[2] if z else 0.;X.append(y);K.append((r.get("so") or r["g"],d,sa,t,o,j,m,points(z[3]) if m>0 else 0.,int(t in r.get("dis",{})),r["g"]))
+                z=lj.get(j);m=z[2] if z else 0.;X.append(y);K.append((r.get("so") or r["g"],d,sa,t,o,j,m,points(z[3]) if m>0 else 0.,int(t in r.get("dis",{})),r["g"],float(bool(z and z[4])) if cn==5 else np.nan))
         M.apres(d,sa,h,a,*C[h],r["ph"],r["pa"],typ);M.apres(d,sa,a,h,*C[a],r["pa"],r["ph"],typ);M.fin(d,sa,h,a,C[h][0],C[a][0],r["ph"],r["pa"],typ)
     import pandas as pd
-    return M,pd.DataFrame(X).astype("float32"),pd.DataFrame(K,columns="g d sa t o j m sc so gp".split())
+    return M,pd.DataFrame(X).astype("float32"),pd.DataFrame(K,columns="g d sa t o j m sc so gp tit".split())
 
 # ---- apprentissage : étage A sur les statistiques publiques, étage B avec ce que dit Sorare
 ST=("pts","reb","ast","stl","blk","tov","tpm")
@@ -306,6 +307,11 @@ def apprend(X,K,S,fin=10**6):
     from . import risque
     o=np.zeros(len(Q));kd=k.d.values;c=np.searchsorted(np.quantile(kd,(.25,.5,.75)),kd)
     for x in range(4):o[c==x]=b.values[c==x]+_gb({**PB,"seed":1},Q[c!=x],(k.sc-b)[c!=x],250).predict(Q[c==x])
+    # quand le cinq de départ est connu : ce qu'il manquait aux minutes prévues à l'aveugle, pour ceux qui ont joué
+    from . import cinq
+    om=np.zeros(len(Q))
+    for x in range(4):om[c==x]=_gb({**PB,"seed":1},Q[c!=x],k.m[c!=x],250).predict(Q[c==x])
+    w=(k.tit.notna()&(k.m>0)).values;R["CINQ"]=cinq.apprend(cinq.traits(Q,(k.gp.astype(str)+"|"+k.t.astype(str)).values,k.tit,o,np.clip(om,0,42))[w],(k.m.values-np.clip(om,0,42))[w])
     s=np.argsort(kd,kind="stable");r=k.sc.values-o;v0=np.clip(np.polyval(np.polyfit(o,r**2,2),np.clip(o,5,60)),9,None);vol,R["vol"]=risque.volatilite(k.j.values[s],(r/np.sqrt(v0))[s],60.,60.);u=np.empty(len(s));u[s]=vol
     R["RQ"]=risque.Risque(_disp(Q,o,u),o,k.sc.values,0,110,220,8,300);return R
 DISP=["part","usg","rg","r_stl","r_blk","r_tpm","r_ast","tpa","base","dabs","pos","n"]

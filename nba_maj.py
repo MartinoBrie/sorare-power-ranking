@@ -76,7 +76,7 @@ def moteur2(B):
     t0 = time.time(); an = nba.saison(D.datetime.now(UTC)) + 1; an = range(an - 6, an + 1); nba2.telecharge("cache/pub", an); H, noms = nba2.publics("cache/pub", an)
     T, P, tard = nba2.fusion(B, H, noms); M, X, K = nba2.rejoue(H); R = pickle.load(open(MOD2, "rb")) if os.path.exists(MOD2) else None
     if len(T) < 30 or len(H) < 5000: raise ValueError("base publique incomplète : %d équipes, %d matchs" % (len(T), len(H)))
-    if not R or "RQ" not in R or time.time() - R["t"] > 72000: R = nba2.apprend(X, K, nba2.projections(B, P, tard)); R["t"] = time.time(); pickle.dump(R, open(MOD2, "wb"))
+    if not R or "RQ" not in R or "CINQ" not in R or time.time() - R["t"] > 72000: R = nba2.apprend(X, K, nba2.projections(B, P, tard)); R["t"] = time.time(); pickle.dump(R, open(MOD2, "wb"))
     print("  nouveau moteur : %d matchs dont %d pas encore publics, %d joueurs recollés, appris sur %s lignes, %d s" % (len(H), sum(r["src"] == "so" for r in H), len(P), R["n"], time.time() - t0)); Y = None
     try: Y = style_nba.Style([r for r in H if r["sa"] >= an[-3]], style_nba.raquettes("cache/pub", an[-3:]), set(T.values())); print("  styles : raquettes", len(Y.rg[0]), "trois points", len(Y.rg[1]), "équipes classées")
     except Exception as e: print("  styles indisponibles :", repr(e)[:200])
@@ -100,7 +100,9 @@ def calcule(B, J, G, actuel, api):
             if f and f.get("anyGame") and f.get("anyTeam") and jour(f["anyGame"]["date"]) < now + D.timedelta(days=9): E[f["anyTeam"]["slug"]][(f["anyGame"]["date"], f["anyGame"]["id"])].append((j["slug"], f))
     try: N2 = moteur2(B)
     except Exception as e: N2 = None; print("  nouveau modèle indisponible, ancien utilisé :", repr(e)[:300])
-    X2, K2, S2, QN = [], [], [], {}
+    try: CQ, ci = cinq.lire({t: {s: by[s]["displayName"] for L in gs.values() for s, _ in L} for t, gs in E.items()}); print("  cinq de départ confirmés :", sorted(t for t, _ in CQ), "| en attente :", ci)
+    except Exception as e: CQ = {}; print("  cinq de départ illisibles :", repr(e)[:200])
+    X2, K2, S2, QN, TI, AV = [], [], [], {}, {}, {}
     XX, KK, extra = [], [], {}
     try: RAP, hr = blesses.lire({j["slug"]: j["displayName"] for j in J})
     except Exception as e: RAP, hr = {}, None; print("  rapport officiel illisible :", repr(e)[:200])
@@ -113,6 +115,9 @@ def calcule(B, J, G, actuel, api):
             pr = sum((proj(f) or 0) > 0 for _, f in L) >= 7; deh = {}
             for s, f in L:
                 j_et = dt.astimezone(blesses.ET).date().isoformat(); off = RAP.get((s, j_et)); pj = (proj(f) or 0) > 0; act = by[s]["activeInjuries"] or []
+                tit = CQ.get((t, j_et), {}).get(s)
+                if tit is not None: TI[(g, s)] = tit
+                if tit: continue   # il débute : ni forfait ni incertain
                 # le rapport officiel du jour passe avant tout le reste
                 if off in ("OUT", "DOUBTFUL"):
                     if pj: ecarts.append(by[s]["displayName"])
@@ -148,6 +153,13 @@ def calcule(B, J, G, actuel, api):
             K2 = pd.DataFrame(K2, columns=["g", "t", "j"]); v2, m2 = nba2.prevoit(N2["R"], pd.DataFrame(X2).astype("float32"), K2, pd.DataFrame(S2, columns=nba2.SO).astype(float)); q = {k: i for i, k in enumerate(zip(KK.g, KK.p))}; anc = np.array(v, float); v = anc.copy(); mi = np.array(mi, float); nb = 0
             for g, p, e, m in zip(K2.g, K2.j, v2, m2):
                 i = q[(g, p)]; gros = abs(e - anc[i]) > 4; nb += gros; v[i] = (e + anc[i]) / 2 if gros else e; mi[i] = (m + mi[i]) / 2 if gros else m
+            try:   # cinq de départ confirmé : les minutes changent, le score suit
+                if TI:
+                    i2 = [q[k] for k in zip(K2.g, K2.j)]; Z = cinq.traits(pd.DataFrame(X2), (K2.g.astype(str) + "|" + K2.t).values, [TI.get(k, np.nan) for k in zip(K2.g, K2.j)], v[i2], mi[i2]); dm, dv = cinq.corrige(N2["R"]["CINQ"], Z)
+                    for i, a_, b_ in zip(i2, dm, dv):
+                        if abs(b_) >= .5: AV[i] = [round(float(v[i]), 1), round(float(mi[i]), 1)]; mi[i] = min(42., max(0., mi[i] + a_)); v[i] = max(0., v[i] + b_)
+                    print("  cinq de départ : %d joueurs connus, %d projections corrigées, hausse max %.1f, baisse max %.1f" % (len(TI), len(AV), dv.max(), dv.min()))
+            except Exception as e: AV = {}; print("  correction par le cinq impossible :", repr(e)[:300])
             try:
                 from modele import risque
                 pj = np.array([v[q[k]] for k in zip(K2.g, K2.j)]); qq = nba2.dispersion(N2["R"], pd.DataFrame(X2), [N2["P"].get(z, z) for z in K2.j], pj); QN = {q[k]: risque.tasse(w) for k, w in zip(zip(K2.g, K2.j), qq)}
@@ -163,7 +175,7 @@ def calcule(B, J, G, actuel, api):
         if k.deh: e, m, c = 0., 0., [0.] * 7
         else:
             e, m = float(v[i]), float(mi[i]); r = [XX["r_" + s].iloc[i] * m for s in ST]; b = sum(x * W[s] for x, s in zip(r, ST)); f = max(.5, min(1.6, e / b)) if b > 1 else 1; c = [round(x * f, 1) for x in r]
-        jeux[k.p].append(dict(id=k.g, date=k.d.strftime("%Y-%m-%dT%H:%M:%SZ"), opp=(club.get(k.o) or {}).get("shortName") or k.o, os=k.o, home=bool(XX.dom.iloc[i]), e=round(e, 1), mi=round(m, 1), mh=round(float(XX.m10.iloc[i]), 1), so=round(k.so, 1), c=c, ab=[nom(s) for n, s in extra[(k.g, k.t)] if s != k.p][:4], **({"q": QN[i]} if i in QN and not k.deh else {}), **({"sty": sty[i]} if sty[i] else {}), **({"out": 1} if k.deh else {"inc": 1} if (k.g, k.p) in INC else {"pb": 1} if (k.g, k.p) in PRO else {})))
+        jeux[k.p].append(dict(id=k.g, date=k.d.strftime("%Y-%m-%dT%H:%M:%SZ"), opp=(club.get(k.o) or {}).get("shortName") or k.o, os=k.o, home=bool(XX.dom.iloc[i]), e=round(e, 1), mi=round(m, 1), mh=round(float(XX.m10.iloc[i]), 1), so=round(k.so, 1), c=c, ab=[nom(s) for n, s in extra[(k.g, k.t)] if s != k.p][:4], **({"q": QN[i]} if i in QN and not k.deh else {}), **({"sty": sty[i]} if sty[i] else {}), **({"st": TI[(k.g, k.p)]} if (k.g, k.p) in TI and not k.deh else {}), **({"av": AV[i]} if i in AV and not k.deh else {}), **({"out": 1} if k.deh else {"inc": 1} if (k.g, k.p) in INC else {"pb": 1} if (k.g, k.p) in PRO else {})))
     P = []
     for j in J:
         c = j.get("activeClub") or {}; b = (j["activeInjuries"] or [None])[0]; gm = sorted(jeux.get(j["slug"], []), key=lambda g: g["date"])
@@ -212,7 +224,7 @@ def choix(mode):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] != ["choix"]: from modele import nba2, style_nba  # a besoin de numpy, absent pendant le choix
+    if sys.argv[1:2] != ["choix"]: from modele import nba2, style_nba, cinq  # a besoin de numpy, absent pendant le choix
     if sys.argv[1:2] == ["choix"]: choix((sys.argv[2:] or [""])[0])
     else:
         api = S.Api(os.environ["SORARE_API_KEY"].strip()); os.makedirs("cache", exist_ok=True)
