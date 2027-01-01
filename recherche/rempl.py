@@ -6,8 +6,8 @@ T0=time.time();d,r,prix,passe=pickle.load(open("src/etat.pkl","rb"));X=titu.tabl
 for c in("gid","eq","pos","slug","comp"):X[c]=X[c].astype(str).astype(object)
 print("RES tableau",len(X),round(time.time()-T0),"s",flush=True);X["mois"]=X.date.dt.strftime("%Y-%m");X["b"]=X.banc.astype(bool)
 X["out"]=(~X.b)&(X.f4>=.35)   # absent habituel, supposé connu avant le match comme le sont les blessés et suspendus
-X["libre"]=((X.f4*X.out).groupby([X.gid,X.eq,X.pos]).transform("sum")-X.f4*X.out);X["dr"]=X.f12.where(~X.out);X["rg"]=X.groupby(["gid","eq","pos"]).dr.rank(ascending=False).fillna(9);X["tl"]=(X.f4*X.out).groupby([X.gid,X.eq]).transform("sum")-X.f4*X.out
-a=X.f12.where(~X.out).fillna(0);X["part"]=X.f12/(a.groupby([X.gid,X.eq,X.pos]).transform("sum")+.05)
+X["libre"]=((X.f4*X.out).groupby([X.gid,X["eq"],X.pos]).transform("sum")-X.f4*X.out);X["dr"]=X.f12.where(~X.out);X["rg"]=X.groupby(["gid","eq","pos"]).dr.rank(ascending=False).fillna(9);X["tl"]=(X.f4*X.out).groupby([X.gid,X["eq"]]).transform("sum")-X.f4*X.out
+a=X.f12.where(~X.out).fillna(0);X["part"]=X.f12/(a.groupby([X.gid,X["eq"],X.pos]).transform("sum")+.05)
 print("RES lignes",len(X),"absents habituels",round(float(X.out.mean()),3),round(time.time()-T0),"s",flush=True)
 sg=lambda z:1/(1+np.exp(-z));lo=lambda p:np.log(np.clip(p,.002,.998)/(1-np.clip(p,.002,.998)))
 def cale(l,b):
@@ -55,6 +55,6 @@ G=E.pos=="Goalkeeper"
 mx=E.groupby(["gid","eq","pos"]).f12.transform("max");un=G&(E.libre>=.5)
 dit("TOUT",E);dit("gardiens",E[G]);dit("gardiens, titulaire absent",E[un]);dit("  dont le premier remplaçant",E[un&(E.f12==mx)]);dit("joueurs de champ",E[~G]);dit("champ, un titulaire du même poste absent",E[~G&(E.libre>=.5)]);dit("champ, deux absents ou plus au poste",E[~G&(E.libre>=1.3)]);dit("champ, remplaçants habituels, absent au poste",E[~G&(E.libre>=.5)&(E.f4<.35)]);dit("champ, personne d'absent au poste",E[~G&(E.libre<.2)])
 for c in C[1:]:
-    q=((E.site-E.st)**2-(E[c]-E.st)**2);z=q.groupby([E.gid,E.eq]).sum();s=z.sum()/len(E);print("RES gain",c,"%+.2f ±%.2f pour mille"%(1000*s,2000*((z-z.mean())**2).sum()**.5/len(E)),"mois gagnés",int((q.groupby(E.mois).mean()>0).sum()),"/",E.mois.nunique())
+    q=((E.site-E.st)**2-(E[c]-E.st)**2);z=q.groupby([E.gid,E["eq"]]).sum();s=z.sum()/len(E);print("RES gain",c,"%+.2f ±%.2f pour mille"%(1000*s,2000*((z-z.mean())**2).sum()**.5/len(E)),"mois gagnés",int((q.groupby(E.mois).mean()>0).sum()),"/",E.mois.nunique())
 t=E[un&(E.f12==mx)];print("RES calibrage premier remplaçant gardien",[(round(float(x.app0.mean()),2),round(float(x.reg0.mean()),2),round(float(x.st.mean()),2),len(x)) for _,x in t.groupby(pd.qcut(t.reg0.rank(method="first"),4,labels=False))])
-L=E[(E.eq=="real-madrid-madrid")&G];print("RES Real, gardiens",L[["date","f12","libre","site","reg0","app0","st"]].tail(8).round(2).astype(str).values.tolist())
+L=E[(E["eq"]=="real-madrid-madrid")&G];print("RES Real, gardiens",L[["date","f12","libre","site","reg0","app0","st"]].tail(8).round(2).astype(str).values.tolist())
