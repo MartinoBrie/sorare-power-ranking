@@ -15,7 +15,7 @@ jobs:
       SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
     steps:
       - uses: actions/checkout@v4
-      - run: pip install -q numpy pandas
+      - run: pip install -q numpy pandas pyarrow
       - uses: actions/cache/restore@v4
         with:
           path: banqueN
