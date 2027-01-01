@@ -80,6 +80,17 @@ def equilibre(X, p, p0, hors):
             out[v] = 1 / (1 + np.exp(-l[v] - z))
     return out
 
+def doublure(X, p, hors, D, k=8):
+    """Quand un gardien titulaire manque, ceux qui ne sont jamais dans le groupe (jeunes, prêtés) passent après celui qui y est à chaque match."""
+    gk = (X.pos == "Goalkeeper").values; hors = np.asarray(hors, bool); q = p.copy(); eq = X["eq"].values; t = D[D["eq"].isin(set(eq[gk]))]; b = t[t.banc.astype(bool)]
+    L = {e: u.drop_duplicates("gid").sort_values("date").gid.tail(k).tolist() for e, u in t.groupby("eq")}; IN = set(zip(b.slug, b["eq"], b.gid))
+    for _, ix in X.reset_index(drop=True)[gk].groupby(["gid", "eq"]).groups.items():
+        ix = np.asarray(ix); v = ix[~hors[ix]]; e = eq[ix[0]]
+        if len(v) < 2 or not (hors[ix] & (X.f4.values[ix] >= .35)).any() or not L.get(e): continue
+        g = np.array([np.mean([(X.slug.values[i], e, m) in IN for m in L[e]]) for i in v])
+        if g.max() >= .6: w = v[g <= .13]; q[w] = p[w] / 3 / (1 - p[w] + p[w] / 3)
+    return q
+
 def previsions(d, clubs, effectif, chance, coachs, n=3, jours=24):
     """{(joueur, équipe, date): chance} pour les prochains matchs. effectif : {joueur: équipe}, chance(joueur, date) : 0 à 100 ou vide."""
     X = tableau(d); X["chance"] = [chance.passe(s, t, c) for s, t, c in zip(X.slug, X.date, X.comp)]; h = (~X.banc.astype(bool) & (X.f4 >= .35)) | (X.chance == 0); X = places(X, h)[~h.values]; M = apprend(X); print("  titularisations : %d exemples" % len(X))
@@ -93,7 +104,7 @@ def previsions(d, clubs, effectif, chance, coachs, n=3, jours=24):
             g = G[e][k]; z = der.loc[s].copy(); z["date"], z["gid"], z["eq"], z["adv"], z["comp"], z["dom"] = pd.Timestamp(g["date"]), "F|%s|%d" % (e, k), e, g["os"], g["cp"], int(g["home"]); z["lf"], z["la"] = g.get("x") or (MOY, MOY); z["gameStarted"], z["minsPlayed"], z["banc"], z["redCard"], z["coach"] = 0, 0, True, 0, coachs.get(e) or dc.get(e); F.append(z)
         if not F: continue
         F = pd.DataFrame(F); Y = tableau(pd.concat([D[D.slug.isin(F.slug) | D["eq"].isin(F["eq"])], F.astype({c: D[c].dtype for c in ("gameStarted", "minsPlayed", "redCard", "dom") if c in D})], ignore_index=True), True, agenda); Y["chance"] = [chance(s, t) for s, t in zip(Y.slug, Y.date)]; h = (Y.chance == 0).values
-        p0 = proba(M, places(Y.assign(chance=np.nan), np.zeros(len(Y), bool))); Y = places(Y, h); p = np.where(h, .01, proba(M, Y)); q = np.where(h, .01, equilibre(Y, p, p0, h)); S.update({(s, e, t.strftime("%Y-%m-%dT%H:%M")): float(v) for s, e, t, v in zip(Y.slug, Y["eq"], Y.date, q)})
+        p0 = proba(M, places(Y.assign(chance=np.nan), np.zeros(len(Y), bool))); Y = places(Y, h); p = np.where(h, .01, proba(M, Y)); q = np.where(h, .01, equilibre(Y, doublure(Y, p, h, D), p0, h)); S.update({(s, e, t.strftime("%Y-%m-%dT%H:%M")): float(v) for s, e, t, v in zip(Y.slug, Y["eq"], Y.date, q)})
         if k == 0: print("  prochain match : %d joueurs, %d équipes, total moyen %.1f titulaires" % (len(Y), Y["eq"].nunique(), q.sum() / Y["eq"].nunique())); m = pd.Series(q)[(Y.pos == "Goalkeeper").values].groupby(Y["eq"][(Y.pos == "Goalkeeper")].values).agg(["sum", "max"]); print("  gardiens : total moyen %.2f, équipes sans favori (moins de 50 %%) : %d sur %d" % (m["sum"].mean(), (m["max"] < .5).sum(), len(m)))
     return S
 
