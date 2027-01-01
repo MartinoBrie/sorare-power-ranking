@@ -8,27 +8,103 @@ concurrency:
   group: recherche
   cancel-in-progress: true
 jobs:
-  ancien:
+  prep:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: cache
+          key: nba1-x${{ github.run_id }}
+          restore-keys: nba1-
+      - run: pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
+      - run: python3 -u recherche/piste0.py
+      - uses: actions/cache/save@v4
+        with:
+          path: banqueN
+          key: piste-${{ github.run_id }}
+  v:
+    needs: [prep]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [base, faux, tirs, minutes, sans, biais, cote, voyage, histo, tout, fort, titu, vraiesmin]
     steps:
       - uses: actions/checkout@v4
       - run: pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
       - uses: actions/cache/restore@v4
         with:
           path: banqueN
-          key: styl-53118690588
+          key: piste-${{ github.run_id }}
+      - run: python3 -u recherche/piste1.py ${{ matrix.v }}
+      - uses: actions/cache/save@v4
+        with:
+          path: banqueN/p_${{ matrix.v }}.pkl
+          key: p${{ matrix.v }}-${{ github.run_id }}
+  bilan:
+    needs: [v]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q numpy pandas scipy scikit-learn lightgbm pyarrow
       - uses: actions/cache/restore@v4
         with:
-          path: banqueN/styl_base.pkl
-          key: stylbase-53118690588
+          path: banqueN/p_base.pkl
+          key: pbase-${{ github.run_id }}
       - uses: actions/cache/restore@v4
         with:
-          path: banqueN/styl_vrai.pkl
-          key: stylvrai-53118690588
+          path: banqueN/p_faux.pkl
+          key: pfaux-${{ github.run_id }}
       - uses: actions/cache/restore@v4
         with:
-          path: cache
-          key: nba1-x${{ github.run_id }}
-          restore-keys: nba1-
-      - run: python3 -u recherche/is_probe.py
+          path: banqueN/p_tirs.pkl
+          key: ptirs-${{ github.run_id }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: banqueN/p_minutes.pkl
+          key: pminutes-${{ github.run_id }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: banqueN/p_sans.pkl
+          key: psans-${{ github.run_id }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: banqueN/p_biais.pkl
+          key: pbiais-${{ github.run_id }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: banqueN/p_cote.pkl
+          key: pcote-${{ github.run_id }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: banqueN/p_voyage.pkl
+          key: pvoyage-${{ github.run_id }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: banqueN/p_histo.pkl
+          key: phisto-${{ github.run_id }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: banqueN/p_tout.pkl
+          key: ptout-${{ github.run_id }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: banqueN/p_fort.pkl
+          key: pfort-${{ github.run_id }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: banqueN/p_titu.pkl
+          key: ptitu-${{ github.run_id }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: banqueN/p_vraiesmin.pkl
+          key: pvraiesmin-${{ github.run_id }}
+      - run: python3 -u recherche/piste2.py
+      - uses: actions/cache/save@v4
+        with:
+          path: banqueN/pistes_tout.pkl
+          key: ptout-${{ github.run_id }}
