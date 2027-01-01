@@ -2,10 +2,12 @@
 import sys,warnings,time,pickle;warnings.filterwarnings("ignore");sys.path.insert(0,".")
 from modele.score import *
 from modele import titu
-T0=time.time();d,r,prix,passe=pickle.load(open("src/etat.pkl","rb"));X=titu.tableau(d).reset_index(drop=True);X["mois"]=X.date.dt.strftime("%Y-%m");X["b"]=X.banc.astype(bool)
+T0=time.time();d,r,prix,passe=pickle.load(open("src/etat.pkl","rb"));X=titu.tableau(d).reset_index(drop=True);
+for c in("gid","eq","pos","slug","comp"):X[c]=X[c].astype(str).astype(object)
+print("RES tableau",len(X),round(time.time()-T0),"s",flush=True);X["mois"]=X.date.dt.strftime("%Y-%m");X["b"]=X.banc.astype(bool)
 X["out"]=(~X.b)&(X.f4>=.35)   # absent habituel, supposé connu avant le match comme le sont les blessés et suspendus
-g=X.groupby(["gid","eq","pos"]);X["libre"]=g.f4.transform(lambda s:0.)+((X.f4*X.out).groupby([X.gid,X.eq,X.pos]).transform("sum")-X.f4*X.out);X["dr"]=X.f12.where(~X.out);X["rg"]=X.groupby(["gid","eq","pos"]).dr.rank(ascending=False).fillna(9);X["tl"]=(X.f4*X.out).groupby([X.gid,X.eq]).transform("sum")-X.f4*X.out
-k=X.groupby(["gid","eq","pos"]);a=X.f12.where(~X.out).fillna(0);X["part"]=X.f12/(a.groupby([X.gid,X.eq,X.pos]).transform("sum")+.05)
+X["libre"]=((X.f4*X.out).groupby([X.gid,X.eq,X.pos]).transform("sum")-X.f4*X.out);X["dr"]=X.f12.where(~X.out);X["rg"]=X.groupby(["gid","eq","pos"]).dr.rank(ascending=False).fillna(9);X["tl"]=(X.f4*X.out).groupby([X.gid,X.eq]).transform("sum")-X.f4*X.out
+a=X.f12.where(~X.out).fillna(0);X["part"]=X.f12/(a.groupby([X.gid,X.eq,X.pos]).transform("sum")+.05)
 print("RES lignes",len(X),"absents habituels",round(float(X.out.mean()),3),round(time.time()-T0),"s",flush=True)
 sg=lambda z:1/(1+np.exp(-z));lo=lambda p:np.log(np.clip(p,.002,.998)/(1-np.clip(p,.002,.998)))
 def cale(l,b):
