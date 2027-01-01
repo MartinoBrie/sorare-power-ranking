@@ -26,4 +26,9 @@ jobs:
         with:
           path: banqueN/styl_vrai.pkl
           key: stylvrai-53118690588
-      - run: python3 -u recherche/styl3.py
+      - uses: actions/cache/restore@v4
+        with:
+          path: cache
+          key: nba1-x${{ github.run_id }}
+          restore-keys: nba1-
+      - run: python3 -u recherche/is_probe.py

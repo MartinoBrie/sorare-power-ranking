@@ -1,26 +1,22 @@
-import sys,os,json,urllib.request,urllib.error,re,collections,time
-sys.path.insert(0,".")
-def raw(q,**v):
-    t=time.time();r=urllib.request.Request("https://api.sorare.com/graphql",json.dumps({"query":q,"variables":v}).encode(),{"content-type":"application/json","user-agent":"outil-perso-sorare/1","APIKEY":os.environ["SORARE_API_KEY"].strip()})
-    try:j=json.load(urllib.request.urlopen(r,timeout=60));c=200
-    except urllib.error.HTTPError as e:c=e.code;j=e.read()[:1500].decode(errors="replace")
-    return c,j,round(time.time()-t,1)
-PAS="steps{level target state}";EQ="nodes{... on TaskLineup{id aasmState cancelledAt score step{target} board{... on CareerBoard{so5Competition{slug}}} taskAppearances{captain position score brut:score(withBonus:false) card{slug} game{date statusTyped}}}}"
-
-B="$s:String!"
-def q(sel,n=20,r="limited"):return "query($s:String!){user(slug:$s){l:boardsLineups(sport:FOOTBALL,mode:CAREER,rarity:%s,first:%d){nodes{... on TaskLineup{%s}}}}}"%(r,n,sel)
-A="captain position score card{slug} game{date statusTyped}"
-
-
-for k in range(4):
-    c,j,tt=raw(q("aasmState score taskAppearances{captain score brut:score(withBonus:false) card{power inSeasonEligible}}",8),s="martinobrie");print("RES",c,tt)
-    if c==200 and not j.get("errors"):break
-n=ok=0
-for x in j["data"]["user"]["l"]["nodes"]:
-    if x["aasmState"]!="READY":continue
-    S=0
-    for a in x["taskAppearances"]:
-        b=a["brut"] or 0;v=b*(float(a["card"]["power"])+(.5 if a["captain"] else 0));S+=v
-        if b>0:n+=1;ok+=abs(v-a["score"])<.06
-    print("RES total ecart",round(abs(S-(x["score"] or 0)),2))
-print("RES formule exacte",ok,"/",n)
+import json,sys,pickle;sys.path.insert(0,".")
+import numpy as np,pandas as pd,collections
+from modele import nba2,style_nba
+B=json.load(open("cache/nba.json"));AN=range(2021,2028);nba2.telecharge("cache/pub",AN);H,noms=nba2.publics("cache/pub",AN);T,P,_=nba2.fusion(B,H,noms);inv={v:k for k,v in T.items()}
+RA=style_nba.raquettes("cache/pub",[2025,2026,2027]);Y=style_nba.Style([r for r in H if r["sa"]>=2025],RA,set(T.values()))
+for k,n in((0,"raquette"),(1,"trois")):
+    L=sorted(Y.rg[k],key=Y.rg[k].get);print("RES",n,len(L),"ouvert",[inv[t] for t in L[:6]],"fermé",[inv[t] for t in L[-6:]])
+c=collections.defaultdict(list);d=max(r["d"] for r in H)
+for j,m in Y.M.items():
+    if m[0]/m[1]>=24 and d-m[2]<8:c[Y.profil(j,m[3])].append(noms.get(j))
+for y in c:print("RES profil",y,len(c[y]),c[y][:22])
+# l'indication aurait-elle été juste ? saison 2025-26 et début 2026-27, rangs connus avant chaque match (toutes les deux semaines)
+b=pd.read_pickle("banqueN/styl_base.pkl");b=b[(b.m>0)&(b.v>=15)];R=[]
+ds=sorted(b.d.unique())
+for a in range(int(ds[0]),int(ds[-1])+1,14):
+    q=b[(b.d>=a)&(b.d<a+14)]
+    if q.empty:continue
+    S=style_nba.Style([r for r in H if 2024<=r["sa"] and r["d"]<a],RA,set(T.values()))
+    for x in q.itertuples():
+        for t in S.dit(x.j,1,x.o,[]):R.append((t[0],x.sc,x.v,x.sor,x.sc-x.v))
+R=pd.DataFrame(R,columns="c sc v so e".split())
+for k,g in R.groupby("c"):print("RES",k,len(g),"réel %.1f prévu %.1f Sorare %.1f | écart au site %+.2f ±%.2f"%(g.sc.mean(),g.v.mean(),g.so.mean(),g.e.mean(),2*g.e.std()/len(g)**.5))
