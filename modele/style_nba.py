@@ -44,7 +44,7 @@ class Style:
         "0 slasheur ou meneur, 1 shooteur, 2 grand qui s'écarte, 3 intérieur ; None si on le connaît mal"
         u,m=s.J.get(j,(None,0.));p=s.M[j][3] if j in s.M else p
         if m<250:return None
-        q=(u+nba2.PRI[p]*120)/(m+120);grand=p==2 or q[1]+q[2]>.215;tir=q[10]/max(q[8],.05)>.42;return(2 if tir else 3)if grand else(1 if tir else 0)
+        q=(u+nba2.PRI[p]*120)/(m+120);grand=p==2 or p==1 and q[1]+q[2]>.215;tir=q[10]/max(q[8],.05)>.42;return(2 if tir else 3)if grand else(1 if tir else 0)
     def grand(s,j):
         "un intérieur important de son équipe : au moins 20 minutes par match"
         m=s.M.get(j);return bool(m) and m[0]/m[1]>=20 and (s.profil(j,m[3]) or 0)>=2

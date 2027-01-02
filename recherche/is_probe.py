@@ -1,23 +1,19 @@
-import json,urllib.request,urllib.error,datetime as D,collections,statistics as s,time
-from zoneinfo import ZoneInfo
-def lit(u):
-    try:
-        with urllib.request.urlopen(urllib.request.Request(u,headers={"user-agent":"outil-perso-sorare/1"}),timeout=25) as r:return r.status,r.read()
-    except urllib.error.HTTPError as e:return e.code,b""
-    except Exception as e:return repr(e)[:90],b""
-ET=ZoneInfo("America/New_York");A=[];st=collections.Counter();ex=[];nb=0
-for k in range(1,25):
-    d=(D.datetime.now(ET)-D.timedelta(days=k));c,b=lit(f"https://stats.nba.com/js/data/leaders/00_daily_lineups_{d:%Y%m%d}.json");time.sleep(.6)
-    c2,b2=lit(f"https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates={d:%Y%m%d}")
-    if not b or not b2:print("RES",d.date(),c,c2);continue
-    N=dict(GSW="GS",NOP="NO",NYK="NY",SAS="SA",UTA="UTAH",WAS="WSH");h={}
-    for e in json.loads(b2)["events"]:
-        t=D.datetime.fromisoformat(e["date"].replace("Z","+00:00")).astimezone(ET)
-        for x in e["competitions"][0]["competitors"]:h[x["team"]["abbreviation"]]=t
-    for g in json.loads(b)["games"]:
-        for q in("homeTeam","awayTeam"):
-            P=g[q]["players"];cinq=[p for p in P if p.get("position")];a=g[q]["teamAbbreviation"];a=N.get(a,a);t=h.get(a);st[(len(cinq),)+tuple(sorted({p["lineupStatus"] for p in cinq}))]+=1
-            if t is None or len(cinq)!=5:continue
-            L=[(t-D.datetime.fromisoformat(p["timestamp"]).replace(tzinfo=ET)).total_seconds()/60 for p in cinq];A.append(min(L));nb+=1
-            if len(ex)<5:ex.append((a,t.strftime("%H:%M"),[p["timestamp"][11:16] for p in cinq],[p["rosterStatus"] for p in cinq][:2]))
-print("RES équipes",nb,"états",dict(st));A.sort();q=lambda z:round(A[int(z*(len(A)-1))]);print("RES minutes avant le match : 5% 25% 50% 75% 95%",[q(z) for z in(.05,.25,.5,.75,.95)]);print("RES exemples",ex)
+import json,sys,os,datetime as D;sys.path.insert(0,".")
+import numpy as np,pandas as pd
+from modele import cinq,nba2
+P=json.load(open("soir/suivi2_nba.json"))["P"];B=json.load(open("cache/nba.json"));AN=range(2025,2028);nba2.telecharge("cache/pub",AN);H,noms=nba2.publics("cache/pub",AN);T,PP,_=nba2.fusion(B,H,noms);M,X,K=nba2.rejoue(H)
+r={}
+for g,L in B["feuilles"].items():
+    if g in B["liste"] and B["liste"][g][0][:10]>="2027-01-01":
+        for x in L:
+            if x[6]:r[(x[0],B["liste"][g][0][:10])]=float(x[3])
+k=K.copy();k["st3"]=X.st3.values;jm=int((pd.Timestamp("2027-01-01")-pd.Timestamp("2000-01-01")).days);print("RES derniers jours publics",sorted(k.d.unique())[-3:],"jour voulu",jm)
+inv={v:s for s,v in PP.items()};k=k[k.d>=jm-1];k["s"]=k.j.map(lambda j:inv.get(j,j))
+t0=D.datetime(2027,1,1,20,tzinfo=D.timezone.utc).timestamp();Q=[]
+for c,v in P.items():
+    s,_,j=c.split("|")
+    if t0<v[4]<t0+8*3600 and (s,j) in r:Q.append((s,v[0],r[(s,j)],v[4]))
+Q=pd.DataFrame(Q,columns="s e reel h".split());print("RES joueurs comparés",len(Q),"projeté",round(Q.e.mean(),1),"réel",round(Q.reel.mean(),1),"erreur",round(float(((Q.e-Q.reel)**2).mean()**.5),2))
+Z=Q.merge(k[["s","tit","st3","m","d"]].sort_values("d").drop_duplicates("s",keep="last"),on="s",how="left")
+for n,w in(("débutent par surprise",(Z.tit==1)&(Z.st3<.5)),("banc par surprise",(Z.tit==0)&(Z.st3>=.5))):
+    q=Z[w];print("RES",n,len(q),"projeté après correction",round(q.e.mean(),1),"réel",round(q.reel.mean(),1),[(a.s,a.e,a.reel,a.m) for a in q.itertuples()])

@@ -8,17 +8,19 @@ concurrency:
   group: recherche
   cancel-in-progress: true
 jobs:
-  essai:
+  bilan:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
-    env:
-      SORARE_API_KEY: ${{ secrets.SORARE_API_KEY }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
         with:
           path: cache
+          key: nba1-53210810606
+      - run: mkdir soir && cp cache/suivi2_nba.json soir/ && rm -rf cache
+      - uses: actions/cache/restore@v4
+        with:
+          path: cache
           key: nba1-x${{ github.run_id }}
           restore-keys: nba1-
-      - run: pip install -q numpy pandas scikit-learn pypdf pyarrow lightgbm && mv cache prod/cache && echo martinobrie > prod/pseudos.txt
-      - run: cd prod && python3 -u essai.py
+      - run: pip install -q numpy pandas pyarrow scipy scikit-learn lightgbm && python3 -u recherche/is_probe.py
